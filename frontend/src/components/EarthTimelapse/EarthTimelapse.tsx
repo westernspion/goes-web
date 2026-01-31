@@ -40,6 +40,12 @@ interface DateListing {
 
 type TimeRange = '24h' | '48h' | '72h'
 
+interface TimelapseProps {
+  title?: string
+  basePath?: string
+  gifFilename?: string
+}
+
 // Parse GOES filename timestamp to Date object
 // Format: OR_ABI-L2-CMIPF-M6CFC_G19_s20260300000213_e...
 // s20260300000213 = year 2026, day 030, time 00:00:21.3 UTC
@@ -93,7 +99,11 @@ function getRecentDates(days: number): string[] {
   return dates
 }
 
-export default function EarthTimelapse() {
+export default function EarthTimelapse({
+  title = 'Earth Timelapse',
+  basePath = 'goes19/false-color/fd',
+  gifFilename = 'goes19-earth',
+}: TimelapseProps) {
   const [timeRange, setTimeRange] = useState<TimeRange>('24h')
   const [currentIndex, setCurrentIndex] = useState(0)
   const [isPlaying, setIsPlaying] = useState(false) // Start paused until precached
@@ -113,9 +123,9 @@ export default function EarthTimelapse() {
 
   // Fetch available dates
   const { data: datesData } = useQuery<DateListing>({
-    queryKey: ['timelapse-dates'],
+    queryKey: ['timelapse-dates', basePath],
     queryFn: async () => {
-      const response = await fetch('/api/files/browse?path=goes19/false-color/fd')
+      const response = await fetch(`/api/files/browse?path=${encodeURIComponent(basePath)}`)
       if (!response.ok) throw new Error('Failed to fetch dates')
       return response.json()
     },
@@ -133,13 +143,13 @@ export default function EarthTimelapse() {
 
   // Fetch images for all relevant dates
   const { data: allImagesData, isLoading } = useQuery<FileInfo[]>({
-    queryKey: ['timelapse-images', availableDates.join(',')],
+    queryKey: ['timelapse-images', basePath, availableDates.join(',')],
     queryFn: async () => {
       const allImages: FileInfo[] = []
       for (const date of availableDates) {
         try {
           const response = await fetch(
-            `/api/files/browse?path=goes19/false-color/fd/${date}`
+            `/api/files/browse?path=${encodeURIComponent(basePath)}/${date}`
           )
           if (response.ok) {
             const data: DirectoryListing = await response.json()
@@ -352,7 +362,7 @@ export default function EarthTimelapse() {
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = `goes19-earth-${timeRange}.gif`
+        a.download = `${gifFilename}-${timeRange}.gif`
         document.body.appendChild(a)
         a.click()
         document.body.removeChild(a)
@@ -367,7 +377,7 @@ export default function EarthTimelapse() {
       setIsGeneratingGif(false)
       setGifProgress(0)
     }
-  }, [images, timeRange, precachedImages])
+  }, [images, timeRange, precachedImages, gifFilename])
 
   const currentImage = images[currentIndex]
   const timestamp = currentImage?.timestamp
@@ -394,7 +404,7 @@ export default function EarthTimelapse() {
       <CardContent sx={{ p: { xs: 1, sm: 2 } }}>
         <Box display="flex" alignItems="center" justifyContent="space-between" mb={1} flexWrap="wrap" gap={1}>
           <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-            Earth Timelapse
+            {title}
           </Typography>
           <Box display="flex" alignItems="center" gap={1}>
             <ToggleButtonGroup

@@ -15,15 +15,8 @@ import {
 import {
   Storage as StorageIcon,
   Satellite as SatelliteIcon,
-  Article as ArticleIcon,
 } from '@mui/icons-material'
 import EarthTimelapse from '../components/EarthTimelapse/EarthTimelapse'
-
-interface LogContent {
-  name: string
-  lines: string[]
-  total_lines: number
-}
 
 interface StorageStats {
   disk: {
@@ -119,9 +112,18 @@ export default function Dashboard() {
       </Typography>
 
       <Grid container spacing={{ xs: 2, md: 3 }}>
-        {/* Earth Timelapse */}
-        <Grid item xs={12}>
+        {/* Earth Timelapse - Full Disk */}
+        <Grid item xs={12} lg={6}>
           <EarthTimelapse />
+        </Grid>
+
+        {/* Georgia / Southeast Regional Timelapse */}
+        <Grid item xs={12} lg={6}>
+          <EarthTimelapse
+            title="Georgia / Southeast"
+            basePath="goes19/false-color/southeast"
+            gifFilename="goes19-georgia"
+          />
         </Grid>
 
         {/* Service Status */}
