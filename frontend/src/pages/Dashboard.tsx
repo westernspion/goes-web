@@ -4,7 +4,6 @@ import {
   Box,
   Card,
   CardContent,
-  CardMedia,
   Chip,
   CircularProgress,
   Grid,
@@ -16,7 +15,8 @@ import {
   Storage as StorageIcon,
   Satellite as SatelliteIcon,
 } from '@mui/icons-material'
-import EarthTimelapse from '../components/EarthTimelapse/EarthTimelapse'
+import EarthTimelapse, { DEFAULT_IMAGE_TYPES, CONUS_IMAGE_TYPES } from '../components/EarthTimelapse/EarthTimelapse'
+import GoesrecvStats from '../components/GoesrecvStats/GoesrecvStats'
 
 interface StorageStats {
   disk: {
@@ -37,17 +37,6 @@ interface ServiceStatus {
   name: string
   active: boolean
   status: string
-}
-
-interface FileInfo {
-  name: string
-  path: string
-  is_image: boolean
-  modified: number
-}
-
-interface DirectoryListing {
-  items: FileInfo[]
 }
 
 function formatBytes(bytes: number): string {
@@ -79,20 +68,6 @@ export default function Dashboard() {
     refetchInterval: 5000,
   })
 
-  const { data: recentFiles } = useQuery<DirectoryListing>({
-    queryKey: ['recent-files'],
-    queryFn: async () => {
-      const response = await fetch('/api/files/browse?path=goes19/fd')
-      if (!response.ok) throw new Error('Failed to fetch files')
-      return response.json()
-    },
-  })
-
-  const recentImages = recentFiles?.items
-    .filter((f) => f.is_image)
-    .sort((a, b) => (b.modified || 0) - (a.modified || 0))
-    .slice(0, 4)
-
   const getStatusColor = (status: string): 'success' | 'error' | 'default' => {
     switch (status) {
       case 'running':
@@ -114,20 +89,29 @@ export default function Dashboard() {
       <Grid container spacing={{ xs: 2, md: 3 }}>
         {/* Earth Timelapse - Full Disk */}
         <Grid item xs={12} lg={6}>
-          <EarthTimelapse />
-        </Grid>
-
-        {/* Georgia / Southeast Regional Timelapse */}
-        <Grid item xs={12} lg={6}>
           <EarthTimelapse
-            title="Georgia / Southeast"
-            basePath="goes19/false-color/southeast"
-            gifFilename="goes19-georgia"
+            imageTypes={DEFAULT_IMAGE_TYPES}
           />
         </Grid>
 
+        {/* CONUS Regional Timelapse */}
+        <Grid item xs={12} lg={6}>
+          <EarthTimelapse
+            title="CONUS"
+            basePath="goes19/false-color/conus"
+            gifFilename="goes19-conus"
+            useOriginals={true}
+            imageTypes={CONUS_IMAGE_TYPES}
+          />
+        </Grid>
+
+        {/* goesrecv Stats */}
+        <Grid item xs={12} md={4}>
+          <GoesrecvStats />
+        </Grid>
+
         {/* Service Status */}
-        <Grid item xs={12} md={6}>
+        <Grid item xs={12} md={4}>
           <Card>
             <CardContent>
               <Box display="flex" alignItems="center" gap={1} mb={2}>
@@ -154,7 +138,7 @@ export default function Dashboard() {
         </Grid>
 
         {/* Storage Stats */}
-        <Grid item xs={12} md={6}>
+        <Grid item xs={12} md={4}>
           <Card>
             <CardContent>
               <Box display="flex" alignItems="center" gap={1} mb={2}>
@@ -187,46 +171,6 @@ export default function Dashboard() {
                 </Box>
               ) : (
                 <Alert severity="warning">Unable to load storage stats</Alert>
-              )}
-            </CardContent>
-          </Card>
-        </Grid>
-
-        {/* Recent Images */}
-        <Grid item xs={12}>
-          <Card>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>
-                Recent Images
-              </Typography>
-              {recentImages && recentImages.length > 0 ? (
-                <Grid container spacing={2}>
-                  {recentImages.map((image) => (
-                    <Grid item xs={6} sm={3} key={image.path}>
-                      <Card
-                        sx={{ cursor: 'pointer' }}
-                        onClick={() => navigate(`/files/${image.path.split('/').slice(0, -1).join('/')}`)}
-                      >
-                        <CardMedia
-                          component="img"
-                          height="140"
-                          image={`/api/files/preview/${encodeURIComponent(image.path)}`}
-                          alt={image.name}
-                          sx={{ objectFit: 'cover' }}
-                        />
-                        <CardContent sx={{ py: 1 }}>
-                          <Typography variant="caption" noWrap>
-                            {image.name}
-                          </Typography>
-                        </CardContent>
-                      </Card>
-                    </Grid>
-                  ))}
-                </Grid>
-              ) : (
-                <Typography color="text.secondary">
-                  No recent images found. Check the goes19/fd directory.
-                </Typography>
               )}
             </CardContent>
           </Card>

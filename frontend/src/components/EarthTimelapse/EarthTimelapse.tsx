@@ -12,6 +12,9 @@ import {
   ToggleButtonGroup,
   Button,
   LinearProgress,
+  FormControl,
+  Select,
+  MenuItem,
 } from '@mui/material'
 import {
   PlayArrow,
@@ -40,10 +43,42 @@ interface DateListing {
 
 type TimeRange = '24h' | '48h' | '72h'
 
+interface ImageType {
+  id: string
+  label: string
+  basePath: string
+  filenameFilter?: string // Regex pattern to filter filenames
+}
+
+export const DEFAULT_IMAGE_TYPES: ImageType[] = [
+  { id: 'false-color', label: 'False Color', basePath: 'goes19/false-color/fd' },
+  { id: 'ch02', label: 'Visible (C02)', basePath: 'goes19/fd', filenameFilter: 'M6C02' },
+  { id: 'ch07', label: 'Shortwave IR (C07)', basePath: 'goes19/fd', filenameFilter: 'M6C07' },
+  { id: 'ch08', label: 'Water Vapor Upper (C08)', basePath: 'goes19/fd', filenameFilter: 'M6C08' },
+  { id: 'ch09', label: 'Water Vapor Mid (C09)', basePath: 'goes19/fd', filenameFilter: 'M6C09' },
+  { id: 'ch13', label: 'IR Clean (C13)', basePath: 'goes19/fd', filenameFilter: 'M6C13' },
+  { id: 'ch14', label: 'IR Longwave (C14)', basePath: 'goes19/fd', filenameFilter: 'M6C14' },
+  { id: 'ch15', label: 'IR Dirty (C15)', basePath: 'goes19/fd', filenameFilter: 'M6C15' },
+]
+
+export const CONUS_IMAGE_TYPES: ImageType[] = [
+  { id: 'false-color', label: 'False Color', basePath: 'goes19/false-color/conus' },
+  { id: 'ch02', label: 'Visible (C02)', basePath: 'goes19/conus/ch02' },
+  { id: 'ch07', label: 'Shortwave IR (C07)', basePath: 'goes19/conus/ch07' },
+  { id: 'ch08', label: 'Water Vapor Upper (C08)', basePath: 'goes19/conus/ch08' },
+  { id: 'ch09', label: 'Water Vapor Mid (C09)', basePath: 'goes19/conus/ch09' },
+  { id: 'ch13', label: 'IR Clean (C13)', basePath: 'goes19/conus/ch13' },
+  { id: 'ch14', label: 'IR Longwave (C14)', basePath: 'goes19/conus/ch14' },
+  { id: 'ch15', label: 'IR Dirty (C15)', basePath: 'goes19/conus/ch15' },
+]
+
 interface TimelapseProps {
   title?: string
   basePath?: string
   gifFilename?: string
+  thumbnailSize?: number
+  useOriginals?: boolean // Skip thumbnails and use original images directly
+  imageTypes?: ImageType[] // Available image types to toggle between
 }
 
 // Parse GOES filename timestamp to Date object
@@ -103,14 +138,22 @@ export default function EarthTimelapse({
   title = 'Earth Timelapse',
   basePath = 'goes19/false-color/fd',
   gifFilename = 'goes19-earth',
+  thumbnailSize = 800,
+  useOriginals = false,
+  imageTypes = DEFAULT_IMAGE_TYPES,
 }: TimelapseProps) {
   const [timeRange, setTimeRange] = useState<TimeRange>('24h')
   const [currentIndex, setCurrentIndex] = useState(0)
   const [isPlaying, setIsPlaying] = useState(false) // Start paused until precached
-  const [speed, setSpeed] = useState(500) // ms between frames
+  const [speed, setSpeed] = useState(100) // ms between frames (max speed)
   const [isGeneratingGif, setIsGeneratingGif] = useState(false)
   const [gifProgress, setGifProgress] = useState(0)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+
+  // Image type selection
+  const [selectedTypeId, setSelectedTypeId] = useState(imageTypes[0]?.id || 'false-color')
+  const selectedType = imageTypes.find(t => t.id === selectedTypeId) || imageTypes[0]
+  const effectiveBasePath = selectedType?.basePath || basePath
 
   // Precaching state
   const [isPrecaching, setIsPrecaching] = useState(false)
@@ -123,9 +166,9 @@ export default function EarthTimelapse({
 
   // Fetch available dates
   const { data: datesData } = useQuery<DateListing>({
-    queryKey: ['timelapse-dates', basePath],
+    queryKey: ['timelapse-dates', effectiveBasePath],
     queryFn: async () => {
-      const response = await fetch(`/api/files/browse?path=${encodeURIComponent(basePath)}`)
+      const response = await fetch(`/api/files/browse?path=${encodeURIComponent(effectiveBasePath)}`)
       if (!response.ok) throw new Error('Failed to fetch dates')
       return response.json()
     },
@@ -143,17 +186,21 @@ export default function EarthTimelapse({
 
   // Fetch images for all relevant dates
   const { data: allImagesData, isLoading } = useQuery<FileInfo[]>({
-    queryKey: ['timelapse-images', basePath, availableDates.join(',')],
+    queryKey: ['timelapse-images', effectiveBasePath, selectedType?.filenameFilter, availableDates.join(',')],
     queryFn: async () => {
       const allImages: FileInfo[] = []
       for (const date of availableDates) {
         try {
           const response = await fetch(
-            `/api/files/browse?path=${encodeURIComponent(basePath)}/${date}`
+            `/api/files/browse?path=${encodeURIComponent(effectiveBasePath)}/${date}`
           )
           if (response.ok) {
             const data: DirectoryListing = await response.json()
-            allImages.push(...data.items)
+            // Filter by filename pattern if specified
+            const filtered = selectedType?.filenameFilter
+              ? data.items.filter(item => item.name.includes(selectedType.filenameFilter!))
+              : data.items
+            allImages.push(...filtered)
           }
         } catch {
           // Skip failed fetches
@@ -178,12 +225,12 @@ export default function EarthTimelapse({
       .sort((a, b) => (a.timestamp?.getTime() || 0) - (b.timestamp?.getTime() || 0))
   }, [allImagesData, timeRange])
 
-  // Reset index and precache when time range changes
+  // Reset index and precache when time range or image type changes
   useEffect(() => {
     setCurrentIndex(0)
     setPrecachedImages(new Map())
     setPrecacheProgress(0)
-  }, [timeRange])
+  }, [timeRange, selectedTypeId])
 
   // Precache images when they change
   useEffect(() => {
@@ -205,18 +252,18 @@ export default function EarthTimelapse({
       const newCache = new Map<string, string>()
       let loaded = 0
 
-      // Load images in batches for better performance
-      const batchSize = 4
+      // Load images in batches for better performance (larger batches since thumbnails are small)
+      const batchSize = 10
       for (let i = 0; i < images.length; i += batchSize) {
         if (abortController.signal.aborted) return
 
         const batch = images.slice(i, i + batchSize)
         const loadPromises = batch.map(async (img) => {
           try {
-            const response = await fetch(
-              `/api/files/preview/${encodeURIComponent(img.path)}`,
-              { signal: abortController.signal }
-            )
+            const url = useOriginals
+              ? `/api/files/preview/${encodeURIComponent(img.path)}`
+              : `/api/files/thumbnail/${encodeURIComponent(img.path)}?size=${thumbnailSize}`
+            const response = await fetch(url, { signal: abortController.signal })
             if (response.ok) {
               const blob = await response.blob()
               const objectUrl = URL.createObjectURL(blob)
@@ -250,7 +297,7 @@ export default function EarthTimelapse({
     return () => {
       abortController.abort()
     }
-  }, [images])
+  }, [images, thumbnailSize, useOriginals])
 
   // Animation loop
   useEffect(() => {
@@ -382,12 +429,15 @@ export default function EarthTimelapse({
   const currentImage = images[currentIndex]
   const timestamp = currentImage?.timestamp
 
-  // Get the image source - prefer precached blob URL
+  // Get the image source - prefer precached blob URL, fall back to appropriate endpoint
   const getImageSrc = useCallback(
     (path: string) => {
-      return precachedImages.get(path) || `/api/files/preview/${encodeURIComponent(path)}`
+      const fallback = useOriginals
+        ? `/api/files/preview/${encodeURIComponent(path)}`
+        : `/api/files/thumbnail/${encodeURIComponent(path)}?size=${thumbnailSize}`
+      return precachedImages.get(path) || fallback
     },
-    [precachedImages]
+    [precachedImages, thumbnailSize, useOriginals]
   )
 
   // Cleanup blob URLs when component unmounts or cache changes
@@ -406,7 +456,23 @@ export default function EarthTimelapse({
           <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
             {title}
           </Typography>
-          <Box display="flex" alignItems="center" gap={1}>
+          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
+            {imageTypes.length > 1 && (
+              <FormControl size="small" sx={{ minWidth: 120 }}>
+                <Select
+                  value={selectedTypeId}
+                  onChange={(e) => setSelectedTypeId(e.target.value)}
+                  disabled={isGeneratingGif || isPrecaching}
+                  sx={{ fontSize: '0.875rem' }}
+                >
+                  {imageTypes.map((type) => (
+                    <MenuItem key={type.id} value={type.id}>
+                      {type.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
             <ToggleButtonGroup
               value={timeRange}
               exclusive

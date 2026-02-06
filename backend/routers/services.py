@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from config import ALLOWED_SERVICES
+from goesrecv_stats import get_stats, get_stats_history
 
 router = APIRouter(prefix="/api/services", tags=["services"])
 
@@ -141,3 +142,15 @@ async def restart_service(name: str):
     if name not in ALLOWED_SERVICES:
         raise HTTPException(status_code=404, detail="Service not found")
     return await run_systemctl("restart", name)
+
+
+@router.get("/goesrecv/stats")
+async def get_goesrecv_stats():
+    """Get current goesrecv stats from nanomsg subscription."""
+    return get_stats()
+
+
+@router.get("/goesrecv/stats/history")
+async def get_goesrecv_stats_history():
+    """Get goesrecv stats history for graphing."""
+    return get_stats_history()

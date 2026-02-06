@@ -9,6 +9,10 @@ from fastapi.responses import FileResponse
 
 from config import HOST, PORT, BASE_DIR
 from routers import files, logs, services
+from goesrecv_stats import start_stats_collector
+
+# Start goesrecv stats collector (listens for statsd UDP on port 8125)
+start_stats_collector()
 
 app = FastAPI(
     title="GOES Web Management Interface",

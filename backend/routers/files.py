@@ -1,13 +1,20 @@
 """File browsing and download endpoints."""
 
 import os
+import hashlib
 from pathlib import Path
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
+from PIL import Image
+import io
 
 from config import BASE_DIR, DATA_DIRS, ALLOWED_EXTENSIONS
+
+# Thumbnail cache directory
+THUMBNAIL_CACHE_DIR = BASE_DIR / ".thumbnail_cache"
+THUMBNAIL_CACHE_DIR.mkdir(exist_ok=True)
 
 router = APIRouter(prefix="/api/files", tags=["files"])
 
@@ -179,3 +186,69 @@ async def get_available_dates(type: str = Query(..., description="Data type (goe
                 dates.add(f"{name[:4]}-{name[4:6]}-{name[6:8]}")
 
     return {"dates": sorted(dates, reverse=True)}
+
+
+def get_thumbnail_cache_path(full_path: Path, size: int) -> Path:
+    """Generate a cache path for a thumbnail based on file path, mtime, and size."""
+    stat = full_path.stat()
+    cache_key = f"{full_path}:{stat.st_mtime}:{size}"
+    cache_hash = hashlib.md5(cache_key.encode()).hexdigest()
+    return THUMBNAIL_CACHE_DIR / f"{cache_hash}.jpg"
+
+
+@router.get("/thumbnail/{path:path}")
+async def get_thumbnail(
+    path: str,
+    size: int = Query(800, ge=100, le=1920, description="Max dimension (width or height)")
+):
+    """Get a resized thumbnail of an image with disk caching."""
+    full_path = BASE_DIR / path
+
+    if not is_path_safe(full_path):
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    if not full_path.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+
+    if not full_path.is_file():
+        raise HTTPException(status_code=400, detail="Path is not a file")
+
+    ext = full_path.suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS.get("image", []):
+        raise HTTPException(status_code=400, detail="Not an image file")
+
+    # Check cache first
+    cache_path = get_thumbnail_cache_path(full_path, size)
+    if cache_path.exists():
+        return FileResponse(
+            path=cache_path,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=86400"}
+        )
+
+    # Generate thumbnail
+    try:
+        with Image.open(full_path) as img:
+            # Convert to RGB if necessary (for PNG with transparency)
+            if img.mode in ('RGBA', 'LA', 'P'):
+                background = Image.new('RGB', img.size, (0, 0, 0))
+                if img.mode == 'P':
+                    img = img.convert('RGBA')
+                background.paste(img, mask=img.split()[-1] if img.mode == 'RGBA' else None)
+                img = background
+            elif img.mode != 'RGB':
+                img = img.convert('RGB')
+
+            # Calculate new size maintaining aspect ratio
+            img.thumbnail((size, size), Image.Resampling.LANCZOS)
+
+            # Save to cache
+            img.save(cache_path, "JPEG", quality=85, optimize=True)
+
+        return FileResponse(
+            path=cache_path,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=86400"}
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate thumbnail: {str(e)}")

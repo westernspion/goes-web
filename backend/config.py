@@ -3,7 +3,7 @@
 from pathlib import Path
 
 # Base paths
-BASE_DIR = Path("/home/pi/goes_stuff")
+BASE_DIR = Path("/home/bradley/satellite_stuff")
 DATA_DIRS = {
     "goes19": BASE_DIR / "goes19",
     "emwin": BASE_DIR / "emwin",
