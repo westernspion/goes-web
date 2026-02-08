@@ -1,22 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import {
-  Box,
-  Card,
-  CardContent,
-  Chip,
-  CircularProgress,
-  Grid,
-  LinearProgress,
-  Typography,
-  Alert,
-} from '@mui/material'
-import {
-  Storage as StorageIcon,
-  Satellite as SatelliteIcon,
-} from '@mui/icons-material'
-import EarthTimelapse, { DEFAULT_IMAGE_TYPES, CONUS_IMAGE_TYPES } from '../components/EarthTimelapse/EarthTimelapse'
-import GoesrecvStats from '../components/GoesrecvStats/GoesrecvStats'
+import { HardDrive, Satellite, Loader2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Card, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Progress } from '@/components/ui/progress'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import EarthTimelapse, { DEFAULT_IMAGE_TYPES, CONUS_IMAGE_TYPES } from '@/components/EarthTimelapse/EarthTimelapse'
+import GoesrecvStats from '@/components/GoesrecvStats/GoesrecvStats'
 
 interface StorageStats {
   disk: {
@@ -68,7 +59,7 @@ export default function Dashboard() {
     refetchInterval: 5000,
   })
 
-  const getStatusColor = (status: string): 'success' | 'error' | 'default' => {
+  const getStatusVariant = (status: string): 'success' | 'error' | 'default' => {
     switch (status) {
       case 'running':
         return 'success'
@@ -81,154 +72,132 @@ export default function Dashboard() {
   }
 
   return (
-    <Box>
-      <Typography variant="h4" gutterBottom sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>
-        Dashboard
-      </Typography>
+    <div>
+      <h1 className="text-2xl sm:text-3xl font-bold mb-4 sm:mb-6">Dashboard</h1>
 
-      <Grid container spacing={{ xs: 2, md: 3 }}>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
         {/* Earth Timelapse - Full Disk */}
-        <Grid item xs={12} lg={6}>
-          <EarthTimelapse
-            imageTypes={DEFAULT_IMAGE_TYPES}
-          />
-        </Grid>
+        <EarthTimelapse imageTypes={DEFAULT_IMAGE_TYPES} />
 
         {/* CONUS Regional Timelapse */}
-        <Grid item xs={12} lg={6}>
-          <EarthTimelapse
-            title="CONUS"
-            basePath="goes19/false-color/conus"
-            gifFilename="goes19-conus"
-            useOriginals={true}
-            imageTypes={CONUS_IMAGE_TYPES}
-          />
-        </Grid>
+        <EarthTimelapse
+          title="CONUS"
+          basePath="goes19/false-color/conus"
+          gifFilename="goes19-conus"
+          useOriginals={true}
+          imageTypes={CONUS_IMAGE_TYPES}
+        />
+      </div>
 
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 mt-4 md:mt-6">
         {/* goesrecv Stats */}
-        <Grid item xs={12} md={4}>
-          <GoesrecvStats />
-        </Grid>
+        <GoesrecvStats />
 
         {/* Service Status */}
-        <Grid item xs={12} md={4}>
-          <Card>
-            <CardContent>
-              <Box display="flex" alignItems="center" gap={1} mb={2}>
-                <SatelliteIcon color="primary" />
-                <Typography variant="h6">Service Status</Typography>
-              </Box>
-              {servicesLoading ? (
-                <CircularProgress size={24} />
-              ) : (
-                <Box display="flex" gap={2} flexWrap="wrap">
-                  {services?.map((service) => (
-                    <Chip
-                      key={service.name}
-                      label={`${service.name}: ${service.status}`}
-                      color={getStatusColor(service.status)}
-                      onClick={() => navigate('/services')}
-                      sx={{ cursor: 'pointer' }}
-                    />
-                  ))}
-                </Box>
-              )}
-            </CardContent>
-          </Card>
-        </Grid>
+        <Card>
+          <CardContent className="p-4 sm:p-6">
+            <div className="flex items-center gap-2 mb-4">
+              <Satellite className="h-5 w-5 text-primary" />
+              <h3 className="text-lg font-semibold">Service Status</h3>
+            </div>
+            {servicesLoading ? (
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            ) : (
+              <div className="flex gap-2 flex-wrap">
+                {services?.map((service) => (
+                  <Badge
+                    key={service.name}
+                    variant={getStatusVariant(service.status)}
+                    className="cursor-pointer"
+                    onClick={() => navigate('/services')}
+                  >
+                    {service.name}: {service.status}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Storage Stats */}
-        <Grid item xs={12} md={4}>
-          <Card>
-            <CardContent>
-              <Box display="flex" alignItems="center" gap={1} mb={2}>
-                <StorageIcon color="primary" />
-                <Typography variant="h6">Storage</Typography>
-              </Box>
-              {storageLoading ? (
-                <CircularProgress size={24} />
-              ) : storage?.disk ? (
-                <Box>
-                  <Box display="flex" justifyContent="space-between" mb={1}>
-                    <Typography variant="body2">
-                      {formatBytes(storage.disk.used)} / {formatBytes(storage.disk.total)}
-                    </Typography>
-                    <Typography variant="body2">{storage.disk.percent}%</Typography>
-                  </Box>
-                  <LinearProgress
-                    variant="determinate"
-                    value={storage.disk.percent}
-                    color={storage.disk.percent > 90 ? 'error' : storage.disk.percent > 70 ? 'warning' : 'primary'}
-                    sx={{ height: 8, borderRadius: 1 }}
-                  />
-                  <Box mt={2}>
-                    {Object.entries(storage.directories || {}).map(([name, info]) => (
-                      <Typography key={name} variant="body2" color="text.secondary">
-                        {name}: {info.size_human}
-                      </Typography>
-                    ))}
-                  </Box>
-                </Box>
-              ) : (
-                <Alert severity="warning">Unable to load storage stats</Alert>
-              )}
-            </CardContent>
-          </Card>
-        </Grid>
+        <Card>
+          <CardContent className="p-4 sm:p-6">
+            <div className="flex items-center gap-2 mb-4">
+              <HardDrive className="h-5 w-5 text-primary" />
+              <h3 className="text-lg font-semibold">Storage</h3>
+            </div>
+            {storageLoading ? (
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            ) : storage?.disk ? (
+              <div>
+                <div className="flex justify-between mb-2">
+                  <span className="text-sm">
+                    {formatBytes(storage.disk.used)} / {formatBytes(storage.disk.total)}
+                  </span>
+                  <span className="text-sm">{storage.disk.percent}%</span>
+                </div>
+                <Progress
+                  value={storage.disk.percent}
+                  className="h-2"
+                  indicatorClassName={cn(
+                    storage.disk.percent > 90 ? 'bg-error' : storage.disk.percent > 70 ? 'bg-warning' : 'bg-primary'
+                  )}
+                />
+                <div className="mt-4 space-y-1">
+                  {Object.entries(storage.directories || {}).map(([name, info]) => (
+                    <p key={name} className="text-sm text-text-secondary">
+                      {name}: {info.size_human}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <Alert variant="warning">
+                <AlertDescription>Unable to load storage stats</AlertDescription>
+              </Alert>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
-        {/* Quick Links */}
-        <Grid item xs={12}>
-          <Card>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>
-                Quick Links
-              </Typography>
-              <Box display="flex" gap={1} flexWrap="wrap">
-                <Chip
-                  label="GOES-19 Images"
-                  onClick={() => navigate('/files/goes19')}
-                  color="primary"
-                  variant="outlined"
-                  size="small"
-                  sx={{ fontSize: { xs: '0.75rem', sm: '0.8125rem' } }}
-                />
-                <Chip
-                  label="EMWIN Data"
-                  onClick={() => navigate('/files/emwin')}
-                  color="primary"
-                  variant="outlined"
-                  size="small"
-                  sx={{ fontSize: { xs: '0.75rem', sm: '0.8125rem' } }}
-                />
-                <Chip
-                  label="NWS Products"
-                  onClick={() => navigate('/files/nws')}
-                  color="primary"
-                  variant="outlined"
-                  size="small"
-                  sx={{ fontSize: { xs: '0.75rem', sm: '0.8125rem' } }}
-                />
-                <Chip
-                  label="goesproc Log"
-                  onClick={() => navigate('/logs/goesproc')}
-                  color="secondary"
-                  variant="outlined"
-                  size="small"
-                  sx={{ fontSize: { xs: '0.75rem', sm: '0.8125rem' } }}
-                />
-                <Chip
-                  label="goesrecv Log"
-                  onClick={() => navigate('/logs/goesrecv')}
-                  color="secondary"
-                  variant="outlined"
-                  size="small"
-                  sx={{ fontSize: { xs: '0.75rem', sm: '0.8125rem' } }}
-                />
-              </Box>
-            </CardContent>
-          </Card>
-        </Grid>
-      </Grid>
-    </Box>
+      {/* Quick Links */}
+      <Card className="mt-4 md:mt-6">
+        <CardContent className="p-4 sm:p-6">
+          <h3 className="text-lg font-semibold mb-3">Quick Links</h3>
+          <div className="flex gap-2 flex-wrap">
+            <button
+              onClick={() => navigate('/files/goes19')}
+              className="inline-flex items-center rounded-md border border-primary/30 px-3 py-1 text-xs sm:text-sm text-primary hover:bg-primary/10 transition-colors"
+            >
+              GOES-19 Images
+            </button>
+            <button
+              onClick={() => navigate('/files/emwin')}
+              className="inline-flex items-center rounded-md border border-primary/30 px-3 py-1 text-xs sm:text-sm text-primary hover:bg-primary/10 transition-colors"
+            >
+              EMWIN Data
+            </button>
+            <button
+              onClick={() => navigate('/files/nws')}
+              className="inline-flex items-center rounded-md border border-primary/30 px-3 py-1 text-xs sm:text-sm text-primary hover:bg-primary/10 transition-colors"
+            >
+              NWS Products
+            </button>
+            <button
+              onClick={() => navigate('/logs/goesproc')}
+              className="inline-flex items-center rounded-md border border-secondary/30 px-3 py-1 text-xs sm:text-sm text-secondary hover:bg-secondary/10 transition-colors"
+            >
+              goesproc Log
+            </button>
+            <button
+              onClick={() => navigate('/logs/goesrecv')}
+              className="inline-flex items-center rounded-md border border-secondary/30 px-3 py-1 text-xs sm:text-sm text-secondary hover:bg-secondary/10 transition-colors"
+            >
+              goesrecv Log
+            </button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
   )
 }

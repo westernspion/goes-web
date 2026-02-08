@@ -1,20 +1,10 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import {
-  Box,
-  Card,
-  CardContent,
-  Grid,
-  List,
-  ListItem,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Typography,
-  Chip,
-} from '@mui/material'
-import { Article as ArticleIcon } from '@mui/icons-material'
-import LogViewer from '../components/LogViewer/LogViewer'
+import { FileText } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Card, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import LogViewer from '@/components/LogViewer/LogViewer'
 
 interface LogInfo {
   name: string
@@ -44,65 +34,70 @@ export default function LogsPage() {
   })
 
   return (
-    <Box>
-      <Typography variant="h4" gutterBottom sx={{ fontSize: { xs: '1.5rem', sm: '2rem', md: '2.125rem' } }}>
-        Log Viewer
-      </Typography>
+    <div>
+      <h1 className="text-2xl sm:text-3xl font-bold mb-4 sm:mb-6">Log Viewer</h1>
 
       {/* Mobile: horizontal log selector */}
-      <Box sx={{ display: { xs: 'flex', md: 'none' }, gap: 1, mb: 2, flexWrap: 'wrap' }}>
+      <div className="flex md:hidden gap-2 mb-4 flex-wrap">
         {logs?.map((log) => (
-          <Chip
+          <button
             key={log.name}
-            label={log.name}
-            color={name === log.name ? 'primary' : 'default'}
-            variant={name === log.name ? 'filled' : 'outlined'}
             onClick={() => navigate(`/logs/${log.name}`)}
             disabled={!log.exists}
-          />
+            className={cn(
+              'inline-flex items-center rounded-md px-3 py-1 text-sm font-medium transition-colors',
+              name === log.name
+                ? 'bg-primary text-background'
+                : 'border border-border text-text-secondary hover:text-text-primary hover:bg-glass-hover',
+              !log.exists && 'opacity-50 cursor-not-allowed'
+            )}
+          >
+            {log.name}
+          </button>
         ))}
-      </Box>
+      </div>
 
-      <Grid container spacing={{ xs: 2, md: 3 }}>
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6">
         {/* Desktop: sidebar */}
-        <Grid item md={3} sx={{ display: { xs: 'none', md: 'block' } }}>
+        <div className="hidden md:block md:col-span-3">
           <Card>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>
-                Available Logs
-              </Typography>
-              <List>
+            <CardContent className="p-4 sm:p-6">
+              <h3 className="text-lg font-semibold mb-3">Available Logs</h3>
+              <nav className="flex flex-col gap-1">
                 {logs?.map((log) => (
-                  <ListItem key={log.name} disablePadding>
-                    <ListItemButton
-                      selected={name === log.name}
-                      onClick={() => navigate(`/logs/${log.name}`)}
-                    >
-                      <ListItemIcon>
-                        <ArticleIcon color={log.exists ? 'primary' : 'disabled'} />
-                      </ListItemIcon>
-                      <ListItemText
-                        primary={log.name}
-                        secondary={
-                          log.exists ? (
-                            formatSize(log.size)
-                          ) : (
-                            <Chip label="Not found" size="small" color="warning" />
-                          )
-                        }
-                      />
-                    </ListItemButton>
-                  </ListItem>
+                  <button
+                    key={log.name}
+                    onClick={() => navigate(`/logs/${log.name}`)}
+                    className={cn(
+                      'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors text-left',
+                      name === log.name
+                        ? 'bg-primary/10 text-primary'
+                        : 'text-text-secondary hover:bg-glass-hover hover:text-text-primary'
+                    )}
+                  >
+                    <FileText className={cn(
+                      'h-5 w-5',
+                      log.exists ? 'text-primary' : 'text-text-muted'
+                    )} />
+                    <div className="flex-1 min-w-0">
+                      <span className="block">{log.name}</span>
+                      {log.exists ? (
+                        <span className="text-xs text-text-muted">{formatSize(log.size)}</span>
+                      ) : (
+                        <Badge variant="warning" className="text-[0.6rem] px-1.5 py-0">Not found</Badge>
+                      )}
+                    </div>
+                  </button>
                 ))}
-              </List>
+              </nav>
             </CardContent>
           </Card>
-        </Grid>
+        </div>
 
-        <Grid item xs={12} md={9}>
+        <div className="md:col-span-9">
           <LogViewer logName={name || ''} />
-        </Grid>
-      </Grid>
-    </Box>
+        </div>
+      </div>
+    </div>
   )
 }

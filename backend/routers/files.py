@@ -10,11 +10,9 @@ from pydantic import BaseModel
 from PIL import Image
 import io
 
-from config import BASE_DIR, DATA_DIRS, ALLOWED_EXTENSIONS
+from config import BASE_DIR, DATA_DIRS, ALLOWED_EXTENSIONS, THUMBNAIL_CACHE_DIR
 
-# Thumbnail cache directory
-THUMBNAIL_CACHE_DIR = BASE_DIR / ".thumbnail_cache"
-THUMBNAIL_CACHE_DIR.mkdir(exist_ok=True)
+THUMBNAIL_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 router = APIRouter(prefix="/api/files", tags=["files"])
 

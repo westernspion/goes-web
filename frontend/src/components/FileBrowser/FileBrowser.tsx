@@ -1,31 +1,31 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Box,
-  Breadcrumbs,
-  Card,
-  CircularProgress,
+  Folder,
+  Image,
+  File,
+  Download,
+  X,
+  Home,
+  Loader2,
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Card } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
   Dialog,
   DialogContent,
-  IconButton,
-  Link,
-  List,
-  ListItem,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Paper,
-  Typography,
-  Alert,
-} from '@mui/material'
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
-  Folder as FolderIcon,
-  Image as ImageIcon,
-  InsertDriveFile as FileIcon,
-  Download as DownloadIcon,
-  Close as CloseIcon,
-  Home as HomeIcon,
-} from '@mui/icons-material'
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb'
 
 interface FileInfo {
   name: string
@@ -90,152 +90,133 @@ export default function FileBrowser({ currentPath, onNavigate }: FileBrowserProp
 
   if (isLoading) {
     return (
-      <Box display="flex" justifyContent="center" p={4}>
-        <CircularProgress />
-      </Box>
+      <div className="flex justify-center p-8">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
     )
   }
 
   if (error) {
     return (
-      <Alert severity="error">
-        Failed to load directory: {error instanceof Error ? error.message : 'Unknown error'}
+      <Alert variant="error">
+        <AlertDescription>
+          Failed to load directory: {error instanceof Error ? error.message : 'Unknown error'}
+        </AlertDescription>
       </Alert>
     )
   }
 
   return (
-    <Box>
-      <Paper sx={{ p: { xs: 1, sm: 2 }, mb: 2, overflow: 'auto' }}>
-        <Breadcrumbs sx={{ fontSize: { xs: '0.8rem', sm: '1rem' } }}>
-          <Link
-            component="button"
-            variant="body2"
-            onClick={() => onNavigate('')}
-            sx={{ display: 'flex', alignItems: 'center', cursor: 'pointer', fontSize: 'inherit' }}
-            underline="hover"
-          >
-            <HomeIcon sx={{ mr: 0.5, fontSize: { xs: '1rem', sm: '1.25rem' } }} />
-            Root
-          </Link>
-          {pathParts.map((part, index) => {
-            const path = pathParts.slice(0, index + 1).join('/')
-            const isLast = index === pathParts.length - 1
-            return isLast ? (
-              <Typography key={path} color="text.primary" sx={{ fontSize: 'inherit' }}>
-                {part}
-              </Typography>
-            ) : (
-              <Link
-                key={path}
-                component="button"
-                variant="body2"
-                onClick={() => onNavigate(path)}
-                underline="hover"
-                sx={{ cursor: 'pointer', fontSize: 'inherit' }}
+    <div>
+      <div className="rounded-lg border border-glass-border bg-glass backdrop-blur-sm p-2 sm:p-4 mb-4 overflow-auto">
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink
+                onClick={() => onNavigate('')}
+                className="flex items-center gap-1"
               >
-                {part}
-              </Link>
-            )
-          })}
-        </Breadcrumbs>
-      </Paper>
+                <Home className="h-4 w-4" />
+                Root
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            {pathParts.map((part, index) => {
+              const path = pathParts.slice(0, index + 1).join('/')
+              const isLast = index === pathParts.length - 1
+              return (
+                <span key={path} className="contents">
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem>
+                    {isLast ? (
+                      <BreadcrumbPage>{part}</BreadcrumbPage>
+                    ) : (
+                      <BreadcrumbLink onClick={() => onNavigate(path)}>
+                        {part}
+                      </BreadcrumbLink>
+                    )}
+                  </BreadcrumbItem>
+                </span>
+              )
+            })}
+          </BreadcrumbList>
+        </Breadcrumb>
+      </div>
 
       {data?.items.length === 0 ? (
-        <Alert severity="info">This directory is empty</Alert>
+        <Alert variant="info">
+          <AlertDescription>This directory is empty</AlertDescription>
+        </Alert>
       ) : (
         <Card>
-          <List dense>
+          <div className="divide-y divide-border">
             {data?.items.map((item) => (
-              <ListItem
+              <div
                 key={item.path}
-                disablePadding
-                secondaryAction={
-                  !item.is_dir && (
-                    <IconButton
-                      edge="end"
-                      onClick={(e) => handleDownload(e, item.path)}
-                      title="Download"
-                      size="small"
-                    >
-                      <DownloadIcon fontSize="small" />
-                    </IconButton>
-                  )
-                }
+                className="flex items-center gap-3 px-3 sm:px-4 py-2 sm:py-3 hover:bg-glass-hover cursor-pointer transition-colors"
+                onClick={() => handleItemClick(item)}
               >
-                <ListItemButton onClick={() => handleItemClick(item)} sx={{ py: { xs: 0.5, sm: 1 } }}>
-                  <ListItemIcon sx={{ minWidth: { xs: 36, sm: 56 } }}>
-                    {item.is_dir ? (
-                      <FolderIcon color="primary" fontSize="small" />
-                    ) : item.is_image ? (
-                      <ImageIcon color="secondary" fontSize="small" />
-                    ) : (
-                      <FileIcon fontSize="small" />
-                    )}
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={item.name}
-                    secondary={
-                      !item.is_dir
-                        ? `${formatSize(item.size)} - ${formatDate(item.modified)}`
-                        : formatDate(item.modified)
-                    }
-                    primaryTypographyProps={{
-                      sx: {
-                        fontSize: { xs: '0.85rem', sm: '1rem' },
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }
-                    }}
-                    secondaryTypographyProps={{
-                      sx: {
-                        fontSize: { xs: '0.7rem', sm: '0.875rem' },
-                        display: { xs: 'none', sm: 'block' }
-                      }
-                    }}
-                  />
-                </ListItemButton>
-              </ListItem>
+                <div className="shrink-0">
+                  {item.is_dir ? (
+                    <Folder className="h-5 w-5 text-primary" />
+                  ) : item.is_image ? (
+                    <Image className="h-5 w-5 text-secondary" />
+                  ) : (
+                    <File className="h-5 w-5 text-text-muted" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className={cn(
+                    'text-sm sm:text-base truncate',
+                    item.is_dir && 'font-medium'
+                  )}>
+                    {item.name}
+                  </p>
+                  {!item.is_dir ? (
+                    <p className="text-xs text-text-secondary hidden sm:block">
+                      {formatSize(item.size)} - {formatDate(item.modified)}
+                    </p>
+                  ) : item.modified && (
+                    <p className="text-xs text-text-secondary hidden sm:block">
+                      {formatDate(item.modified)}
+                    </p>
+                  )}
+                </div>
+                {!item.is_dir && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={(e) => handleDownload(e, item.path)}
+                    title="Download"
+                  >
+                    <Download className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
             ))}
-          </List>
+          </div>
         </Card>
       )}
 
-      <Dialog
-        open={!!previewImage}
-        onClose={() => setPreviewImage(null)}
-        maxWidth="xl"
-        fullWidth
-      >
-        <DialogContent sx={{ p: 0, position: 'relative', bgcolor: 'black' }}>
-          <IconButton
+      <Dialog open={!!previewImage} onOpenChange={(open) => !open && setPreviewImage(null)}>
+        <DialogContent className="max-w-[90vw] p-0 bg-black border-border overflow-hidden">
+          <DialogTitle className="sr-only">Image Preview</DialogTitle>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute right-2 top-2 z-10 text-white bg-black/50 hover:bg-black/70"
             onClick={() => setPreviewImage(null)}
-            sx={{
-              position: 'absolute',
-              right: 8,
-              top: 8,
-              color: 'white',
-              bgcolor: 'rgba(0,0,0,0.5)',
-              '&:hover': { bgcolor: 'rgba(0,0,0,0.7)' },
-            }}
           >
-            <CloseIcon />
-          </IconButton>
+            <X className="h-5 w-5" />
+          </Button>
           {previewImage && (
-            <Box
-              component="img"
+            <img
               src={`/api/files/preview/${encodeURIComponent(previewImage)}`}
               alt="Preview"
-              sx={{
-                width: '100%',
-                height: 'auto',
-                maxHeight: '90vh',
-                objectFit: 'contain',
-              }}
+              className="w-full h-auto max-h-[90vh] object-contain"
             />
           )}
         </DialogContent>
       </Dialog>
-    </Box>
+    </div>
   )
 }

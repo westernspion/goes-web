@@ -1,36 +1,28 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-  AppBar,
-  Box,
-  Drawer,
-  IconButton,
-  List,
-  ListItem,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Toolbar,
-  Typography,
-  useMediaQuery,
-  useTheme,
-} from '@mui/material'
+  Menu,
+  LayoutDashboard,
+  Folder,
+  FileText,
+  Settings,
+  Satellite,
+} from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import {
-  Menu as MenuIcon,
-  Dashboard as DashboardIcon,
-  Folder as FolderIcon,
-  Article as ArticleIcon,
-  Settings as SettingsIcon,
-  Satellite as SatelliteIcon,
-} from '@mui/icons-material'
+  Sheet,
+  SheetContent,
+  SheetTitle,
+} from '@/components/ui/sheet'
 
 const drawerWidth = 240
 
 const menuItems = [
-  { text: 'Dashboard', icon: <DashboardIcon />, path: '/' },
-  { text: 'Files', icon: <FolderIcon />, path: '/files' },
-  { text: 'Logs', icon: <ArticleIcon />, path: '/logs' },
-  { text: 'Services', icon: <SettingsIcon />, path: '/services' },
+  { text: 'Dashboard', icon: LayoutDashboard, path: '/' },
+  { text: 'Files', icon: Folder, path: '/files' },
+  { text: 'Logs', icon: FileText, path: '/logs' },
+  { text: 'Services', icon: Settings, path: '/services' },
 ]
 
 interface LayoutProps {
@@ -38,119 +30,110 @@ interface LayoutProps {
 }
 
 export default function Layout({ children }: LayoutProps) {
-  const theme = useTheme()
-  const isMobile = useMediaQuery(theme.breakpoints.down('md'))
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [isMobile, setIsMobile] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
 
-  const handleDrawerToggle = () => {
-    setMobileOpen(!mobileOpen)
-  }
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 768)
+    check()
+    window.addEventListener('resize', check)
+    return () => window.removeEventListener('resize', check)
+  }, [])
 
-  const drawer = (
-    <Box>
-      <Toolbar sx={{ justifyContent: 'center', gap: 1 }}>
-        <SatelliteIcon color="primary" />
-        <Typography variant="h6" noWrap component="div" color="primary">
-          GOES Web
-        </Typography>
-      </Toolbar>
-      <List>
-        {menuItems.map((item) => (
-          <ListItem key={item.text} disablePadding>
-            <ListItemButton
-              selected={location.pathname === item.path ||
-                (item.path !== '/' && location.pathname.startsWith(item.path))}
-              onClick={() => {
-                navigate(item.path)
-                if (isMobile) setMobileOpen(false)
-              }}
-            >
-              <ListItemIcon>{item.icon}</ListItemIcon>
-              <ListItemText primary={item.text} />
-            </ListItemButton>
-          </ListItem>
-        ))}
-      </List>
-    </Box>
+  const isActive = (path: string) =>
+    location.pathname === path ||
+    (path !== '/' && location.pathname.startsWith(path))
+
+  const navContent = (
+    <nav className="flex flex-col gap-1 px-3">
+      {menuItems.map((item) => (
+        <button
+          key={item.text}
+          onClick={() => {
+            navigate(item.path)
+            if (isMobile) setMobileOpen(false)
+          }}
+          className={cn(
+            'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+            isActive(item.path)
+              ? 'bg-primary/10 text-primary'
+              : 'text-text-secondary hover:bg-glass-hover hover:text-text-primary'
+          )}
+        >
+          <item.icon className="h-5 w-5" />
+          {item.text}
+        </button>
+      ))}
+    </nav>
+  )
+
+  const sidebarHeader = (
+    <div className="flex items-center justify-center gap-2 px-4 py-4">
+      <Satellite className="h-6 w-6 text-primary" />
+      <span className="text-lg font-semibold text-primary">GOES Web</span>
+    </div>
   )
 
   return (
-    <Box sx={{ display: 'flex' }}>
-      <AppBar
-        position="fixed"
-        sx={{
-          width: { md: `calc(100% - ${drawerWidth}px)` },
-          ml: { md: `${drawerWidth}px` },
-          bgcolor: 'background.paper',
-        }}
+    <div className="flex min-h-screen">
+      {/* Mobile header */}
+      <header
+        className={cn(
+          'fixed top-0 z-40 flex h-14 items-center gap-4 border-b border-border bg-surface/80 backdrop-blur-md px-4',
+          'md:hidden',
+          'w-full'
+        )}
       >
-        <Toolbar>
-          <IconButton
-            color="inherit"
-            aria-label="open drawer"
-            edge="start"
-            onClick={handleDrawerToggle}
-            sx={{ mr: 2, display: { md: 'none' } }}
-          >
-            <MenuIcon />
-          </IconButton>
-          <Typography variant="h6" noWrap component="div">
-            GOES Satellite Receiver
-          </Typography>
-        </Toolbar>
-      </AppBar>
-      <Box
-        component="nav"
-        sx={{ width: { md: drawerWidth }, flexShrink: { md: 0 } }}
-      >
-        <Drawer
-          variant="temporary"
-          open={mobileOpen}
-          onClose={handleDrawerToggle}
-          ModalProps={{ keepMounted: true }}
-          sx={{
-            display: { xs: 'block', md: 'none' },
-            '& .MuiDrawer-paper': {
-              boxSizing: 'border-box',
-              width: drawerWidth,
-              bgcolor: 'background.paper',
-            },
-          }}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => setMobileOpen(true)}
+          aria-label="open drawer"
         >
-          {drawer}
-        </Drawer>
-        <Drawer
-          variant="permanent"
-          sx={{
-            display: { xs: 'none', md: 'block' },
-            '& .MuiDrawer-paper': {
-              boxSizing: 'border-box',
-              width: drawerWidth,
-              bgcolor: 'background.paper',
-              borderRight: '1px solid rgba(255, 255, 255, 0.12)',
-            },
-          }}
-          open
-        >
-          {drawer}
-        </Drawer>
-      </Box>
-      <Box
-        component="main"
-        sx={{
-          flexGrow: 1,
-          p: { xs: 1.5, sm: 2, md: 3 },
-          width: { md: `calc(100% - ${drawerWidth}px)` },
-          minHeight: '100vh',
-          bgcolor: 'background.default',
-          overflow: 'hidden',
-        }}
+          <Menu className="h-5 w-5" />
+        </Button>
+        <span className="text-base font-semibold">GOES Satellite Receiver</span>
+      </header>
+
+      {/* Desktop header */}
+      <header
+        className="fixed top-0 z-40 hidden md:flex h-14 items-center gap-4 border-b border-border bg-surface/80 backdrop-blur-md px-6"
+        style={{ left: drawerWidth, right: 0 }}
       >
-        <Toolbar />
+        <span className="text-base font-semibold">GOES Satellite Receiver</span>
+      </header>
+
+      {/* Mobile Sheet sidebar */}
+      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        <SheetContent side="left" className="w-[240px] p-0 md:hidden">
+          <SheetTitle className="sr-only">Navigation</SheetTitle>
+          {sidebarHeader}
+          {navContent}
+        </SheetContent>
+      </Sheet>
+
+      {/* Desktop permanent sidebar */}
+      <aside
+        className="hidden md:flex flex-col fixed inset-y-0 left-0 border-r border-border bg-surface"
+        style={{ width: drawerWidth }}
+      >
+        {sidebarHeader}
+        {navContent}
+      </aside>
+
+      {/* Main content */}
+      <main
+        className={cn(
+          'flex-1 min-h-screen bg-background overflow-hidden',
+          'pt-14', // for header
+          'p-3 sm:p-4 md:p-6',
+          'md:ml-[240px]'
+        )}
+      >
         {children}
-      </Box>
-    </Box>
+      </main>
+    </div>
   )
 }

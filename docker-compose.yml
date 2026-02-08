@@ -1,0 +1,37 @@
+services:
+  goes-web:
+    build: .
+    container_name: goes-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"      # HTTP — only localhost (cloudflared connects here)
+      - "8125:8125/udp"             # StatsD — goesrecv on Pi sends metrics here
+    volumes:
+      # Satellite data — READ-ONLY
+      - /home/bradley/satellite_stuff/goes19:/data/goes19:ro
+      - /home/bradley/satellite_stuff/emwin:/data/emwin:ro
+      - /home/bradley/satellite_stuff/nws:/data/nws:ro
+      - /home/bradley/satellite_stuff/assets:/data/assets:ro
+      # Log files — READ-ONLY
+      - /home/bradley/satellite_stuff/goesproc.log:/data/goesproc.log:ro
+      - /home/bradley/satellite_stuff/goesrecv.log:/data/goesrecv.log:ro
+      # Writable named volumes (isolated from host)
+      - goes-web-db:/data/db
+      - goes-web-thumbnails:/data/thumbnails
+    environment:
+      - GOES_DATA_DIR=/data
+      - GOES_DB_DIR=/data/db
+      - GOES_THUMBNAIL_CACHE_DIR=/data/thumbnails
+      - GOES_FRONTEND_DIST=/app/frontend/dist
+    # --- Security hardening ---
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  goes-web-db:
+  goes-web-thumbnails:

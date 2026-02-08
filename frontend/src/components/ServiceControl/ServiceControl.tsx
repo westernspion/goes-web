@@ -1,22 +1,10 @@
-import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  CircularProgress,
-  Grid,
-  Typography,
-  Alert,
-  Snackbar,
-} from '@mui/material'
-import {
-  PlayArrow as StartIcon,
-  Stop as StopIcon,
-  Refresh as RestartIcon,
-} from '@mui/icons-material'
+import { Play, Square, RotateCcw, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 
 interface ServiceStatus {
   name: string
@@ -34,11 +22,6 @@ interface ServiceAction {
 
 export default function ServiceControl() {
   const queryClient = useQueryClient()
-  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({
-    open: false,
-    message: '',
-    severity: 'success',
-  })
 
   const { data: services, isLoading, error } = useQuery<ServiceStatus[]>({
     queryKey: ['services'],
@@ -58,22 +41,18 @@ export default function ServiceControl() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['services'] })
-      setSnackbar({
-        open: true,
-        message: data.message,
-        severity: data.success ? 'success' : 'error',
-      })
+      if (data.success) {
+        toast.success(data.message)
+      } else {
+        toast.error(data.message)
+      }
     },
     onError: (error) => {
-      setSnackbar({
-        open: true,
-        message: error instanceof Error ? error.message : 'Unknown error',
-        severity: 'error',
-      })
+      toast.error(error instanceof Error ? error.message : 'Unknown error')
     },
   })
 
-  const getStatusColor = (status: string): 'success' | 'error' | 'warning' | 'default' => {
+  const getStatusVariant = (status: string): 'success' | 'error' | 'warning' | 'default' => {
     switch (status) {
       case 'running':
         return 'success'
@@ -89,115 +68,91 @@ export default function ServiceControl() {
 
   if (isLoading) {
     return (
-      <Box display="flex" justifyContent="center" p={4}>
-        <CircularProgress />
-      </Box>
+      <div className="flex justify-center p-8">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
     )
   }
 
   if (error) {
     return (
-      <Alert severity="error">
-        Failed to load services: {error instanceof Error ? error.message : 'Unknown error'}
+      <Alert variant="error">
+        <AlertDescription>
+          Failed to load services: {error instanceof Error ? error.message : 'Unknown error'}
+        </AlertDescription>
       </Alert>
     )
   }
 
   return (
-    <Box>
-      <Grid container spacing={{ xs: 2, md: 3 }}>
-        {services?.map((service) => (
-          <Grid item xs={12} md={6} key={service.name}>
-            <Card>
-              <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
-                <Box display="flex" justifyContent="space-between" alignItems="flex-start" mb={2}>
-                  <Box>
-                    <Typography variant="h6" gutterBottom sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-                      {service.name}
-                    </Typography>
-                    <Chip
-                      label={service.status}
-                      color={getStatusColor(service.status)}
-                      size="small"
-                    />
-                  </Box>
-                </Box>
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+      {services?.map((service) => (
+        <Card key={service.name}>
+          <CardContent className="p-4 sm:p-6">
+            <div className="flex justify-between items-start mb-4">
+              <div>
+                <h3 className="text-base sm:text-lg font-semibold mb-1">
+                  {service.name}
+                </h3>
+                <Badge variant={getStatusVariant(service.status)}>
+                  {service.status}
+                </Badge>
+              </div>
+            </div>
 
-                {service.description && (
-                  <Typography variant="body2" color="text.secondary" mb={1} sx={{ fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
-                    {service.description}
-                  </Typography>
+            {service.description && (
+              <p className="text-xs sm:text-sm text-text-secondary mb-2">
+                {service.description}
+              </p>
+            )}
+
+            {service.active && (
+              <div className="mb-4">
+                {service.uptime && (
+                  <p className="text-[0.7rem] sm:text-sm text-text-secondary">
+                    Started: {service.uptime}
+                  </p>
                 )}
-
-                {service.active && (
-                  <Box mb={2}>
-                    {service.uptime && (
-                      <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>
-                        Started: {service.uptime}
-                      </Typography>
-                    )}
-                    {service.memory && (
-                      <Typography variant="body2" color="text.secondary" sx={{ fontSize: { xs: '0.7rem', sm: '0.875rem' } }}>
-                        Memory: {service.memory}
-                      </Typography>
-                    )}
-                  </Box>
+                {service.memory && (
+                  <p className="text-[0.7rem] sm:text-sm text-text-secondary">
+                    Memory: {service.memory}
+                  </p>
                 )}
+              </div>
+            )}
 
-                <Box display="flex" gap={1} mt={2} flexWrap="wrap">
-                  <Button
-                    variant="contained"
-                    color="success"
-                    size="small"
-                    startIcon={<StartIcon />}
-                    disabled={service.active || actionMutation.isPending}
-                    onClick={() => actionMutation.mutate({ name: service.name, action: 'start' })}
-                    sx={{ fontSize: { xs: '0.7rem', sm: '0.8125rem' }, minWidth: { xs: 'auto', sm: 64 } }}
-                  >
-                    Start
-                  </Button>
-                  <Button
-                    variant="contained"
-                    color="error"
-                    size="small"
-                    startIcon={<StopIcon />}
-                    disabled={!service.active || actionMutation.isPending}
-                    onClick={() => actionMutation.mutate({ name: service.name, action: 'stop' })}
-                    sx={{ fontSize: { xs: '0.7rem', sm: '0.8125rem' }, minWidth: { xs: 'auto', sm: 64 } }}
-                  >
-                    Stop
-                  </Button>
-                  <Button
-                    variant="contained"
-                    color="warning"
-                    size="small"
-                    startIcon={<RestartIcon />}
-                    disabled={!service.active || actionMutation.isPending}
-                    onClick={() => actionMutation.mutate({ name: service.name, action: 'restart' })}
-                    sx={{ fontSize: { xs: '0.7rem', sm: '0.8125rem' }, minWidth: { xs: 'auto', sm: 64 } }}
-                  >
-                    Restart
-                  </Button>
-                </Box>
-              </CardContent>
-            </Card>
-          </Grid>
-        ))}
-      </Grid>
-
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={4000}
-        onClose={() => setSnackbar((prev) => ({ ...prev, open: false }))}
-      >
-        <Alert
-          onClose={() => setSnackbar((prev) => ({ ...prev, open: false }))}
-          severity={snackbar.severity}
-          sx={{ width: '100%' }}
-        >
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
-    </Box>
+            <div className="flex gap-2 mt-4 flex-wrap">
+              <Button
+                variant="success"
+                size="sm"
+                disabled={service.active || actionMutation.isPending}
+                onClick={() => actionMutation.mutate({ name: service.name, action: 'start' })}
+              >
+                <Play className="h-4 w-4" />
+                Start
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={!service.active || actionMutation.isPending}
+                onClick={() => actionMutation.mutate({ name: service.name, action: 'stop' })}
+              >
+                <Square className="h-4 w-4" />
+                Stop
+              </Button>
+              <Button
+                variant="warning"
+                size="sm"
+                disabled={!service.active || actionMutation.isPending}
+                onClick={() => actionMutation.mutate({ name: service.name, action: 'restart' })}
+              >
+                <RotateCcw className="h-4 w-4" />
+                Restart
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
   )
 }

@@ -1,13 +1,18 @@
 """Systemd service control endpoints."""
 
 import asyncio
+import json
+import logging
 import subprocess
 from typing import Optional
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from config import ALLOWED_SERVICES
+from config import ALLOWED_SERVICES, HOST_AGENT_SOCKET
 from goesrecv_stats import get_stats, get_stats_history
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/services", tags=["services"])
 
@@ -27,10 +32,48 @@ class ServiceAction(BaseModel):
     message: str
 
 
+# ---------------------------------------------------------------------------
+# Host-agent Unix socket client
+# ---------------------------------------------------------------------------
+
+async def _agent_request(payload: dict) -> dict:
+    """Send a JSON request to the host agent via Unix socket."""
+    reader, writer = await asyncio.open_unix_connection(HOST_AGENT_SOCKET)
+    try:
+        writer.write(json.dumps(payload).encode() + b"\n")
+        await writer.drain()
+        data = await asyncio.wait_for(reader.readline(), timeout=10)
+        return json.loads(data.decode())
+    finally:
+        writer.close()
+        await writer.wait_closed()
+
+
+# ---------------------------------------------------------------------------
+# Service status
+# ---------------------------------------------------------------------------
+
 async def get_service_status(name: str) -> ServiceStatus:
     """Get status of a systemd service."""
+    if HOST_AGENT_SOCKET:
+        try:
+            resp = await _agent_request({"action": "status", "service": name})
+            if resp.get("error"):
+                return ServiceStatus(name=name, active=False, status="unknown", description=resp["error"])
+            active = resp.get("active_state") == "active"
+            return ServiceStatus(
+                name=name,
+                active=active,
+                status="running" if active else resp.get("active_state", "unknown"),
+                description=resp.get("description"),
+                uptime=resp.get("active_enter_timestamp"),
+                memory=resp.get("memory"),
+            )
+        except Exception as e:
+            logger.warning("Agent request failed, falling back to direct: %s", e)
+
+    # Direct systemctl fallback (bare-metal dev)
     try:
-        # Check if service is active
         result = await asyncio.create_subprocess_exec(
             "systemctl", "is-active", f"{name}.service",
             stdout=subprocess.PIPE,
@@ -42,7 +85,6 @@ async def get_service_status(name: str) -> ServiceStatus:
         active = is_active == "active"
         status = "running" if active else ("stopped" if is_active == "inactive" else is_active)
 
-        # Get more details if running
         description = None
         uptime = None
         memory = None
@@ -84,25 +126,22 @@ async def get_service_status(name: str) -> ServiceStatus:
         )
 
 
-@router.get("/status", response_model=list[ServiceStatus])
-async def get_all_statuses():
-    """Get status of all allowed services."""
-    statuses = await asyncio.gather(*[
-        get_service_status(name) for name in ALLOWED_SERVICES
-    ])
-    return list(statuses)
-
-
-@router.get("/{name}/status", response_model=ServiceStatus)
-async def get_single_status(name: str):
-    """Get status of a specific service."""
-    if name not in ALLOWED_SERVICES:
-        raise HTTPException(status_code=404, detail="Service not found")
-    return await get_service_status(name)
-
+# ---------------------------------------------------------------------------
+# Service control
+# ---------------------------------------------------------------------------
 
 async def run_systemctl(action: str, name: str) -> ServiceAction:
-    """Run a systemctl command with sudo."""
+    """Run a systemctl command — via agent or directly."""
+    if HOST_AGENT_SOCKET:
+        try:
+            resp = await _agent_request({"action": action, "service": name})
+            if resp.get("error"):
+                return ServiceAction(success=False, message=resp["error"])
+            return ServiceAction(success=True, message=resp.get("message", f"{action} ok"))
+        except Exception as e:
+            logger.warning("Agent request failed, falling back to direct: %s", e)
+
+    # Direct fallback
     try:
         result = await asyncio.create_subprocess_exec(
             "sudo", "systemctl", action, f"{name}.service",
@@ -118,6 +157,27 @@ async def run_systemctl(action: str, name: str) -> ServiceAction:
             return ServiceAction(success=False, message=error)
     except Exception as e:
         return ServiceAction(success=False, message=str(e))
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
+
+@router.get("/status", response_model=list[ServiceStatus])
+async def get_all_statuses():
+    """Get status of all allowed services."""
+    statuses = await asyncio.gather(*[
+        get_service_status(name) for name in ALLOWED_SERVICES
+    ])
+    return list(statuses)
+
+
+@router.get("/{name}/status", response_model=ServiceStatus)
+async def get_single_status(name: str):
+    """Get status of a specific service."""
+    if name not in ALLOWED_SERVICES:
+        raise HTTPException(status_code=404, detail="Service not found")
+    return await get_service_status(name)
 
 
 @router.post("/{name}/start", response_model=ServiceAction)

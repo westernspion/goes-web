@@ -1,9 +1,9 @@
 import { Routes, Route } from 'react-router-dom'
-import Layout from './components/Layout/Layout'
-import Dashboard from './pages/Dashboard'
-import FileBrowser from './pages/FileBrowser'
-import Logs from './pages/Logs'
-import Services from './pages/Services'
+import Layout from '@/components/Layout/Layout'
+import Dashboard from '@/pages/Dashboard'
+import FileBrowser from '@/pages/FileBrowser'
+import Logs from '@/pages/Logs'
+import Services from '@/pages/Services'
 
 function App() {
   return (

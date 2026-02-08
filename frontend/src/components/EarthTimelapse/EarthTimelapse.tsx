@@ -1,29 +1,26 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  Box,
-  Card,
-  CardContent,
-  Typography,
-  IconButton,
-  Slider,
-  CircularProgress,
-  ToggleButton,
-  ToggleButtonGroup,
-  Button,
-  LinearProgress,
-  FormControl,
-  Select,
-  MenuItem,
-} from '@mui/material'
-import {
-  PlayArrow,
+  Play,
   Pause,
-  SkipPrevious,
-  SkipNext,
-  Speed,
+  SkipBack,
+  SkipForward,
+  Gauge,
   Download,
-} from '@mui/icons-material'
+  Loader2,
+} from 'lucide-react'
+import { Card, CardContent } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Slider } from '@/components/ui/slider'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import GIF from 'gif.js'
 
 interface FileInfo {
@@ -47,7 +44,7 @@ interface ImageType {
   id: string
   label: string
   basePath: string
-  filenameFilter?: string // Regex pattern to filter filenames
+  filenameFilter?: string
 }
 
 export const DEFAULT_IMAGE_TYPES: ImageType[] = [
@@ -77,8 +74,8 @@ interface TimelapseProps {
   basePath?: string
   gifFilename?: string
   thumbnailSize?: number
-  useOriginals?: boolean // Skip thumbnails and use original images directly
-  imageTypes?: ImageType[] // Available image types to toggle between
+  useOriginals?: boolean
+  imageTypes?: ImageType[]
 }
 
 // Parse GOES filename timestamp to Date object
@@ -95,7 +92,6 @@ function parseGoesTimestamp(filename: string): Date | null {
   const min = parseInt(minStr, 10)
   const sec = parseInt(secStr, 10)
 
-  // Convert day of year to month/day
   const date = new Date(Date.UTC(year, 0, dayOfYear, hour, min, sec))
   return date
 }
@@ -122,7 +118,6 @@ function formatTimestampForGif(date: Date): string {
   })
 }
 
-// Get date strings for the last N days (YYYY-MM-DD format)
 function getRecentDates(days: number): string[] {
   const dates: string[] = []
   const now = new Date()
@@ -142,10 +137,10 @@ export default function EarthTimelapse({
   useOriginals = false,
   imageTypes = DEFAULT_IMAGE_TYPES,
 }: TimelapseProps) {
-  const [timeRange, setTimeRange] = useState<TimeRange>('24h')
+  const [timeRange, setTimeRange] = useState<TimeRange>('72h')
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [isPlaying, setIsPlaying] = useState(false) // Start paused until precached
-  const [speed, setSpeed] = useState(100) // ms between frames (max speed)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [speed, setSpeed] = useState(100)
   const [isGeneratingGif, setIsGeneratingGif] = useState(false)
   const [gifProgress, setGifProgress] = useState(0)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -162,7 +157,7 @@ export default function EarthTimelapse({
   const precacheAbortRef = useRef<AbortController | null>(null)
 
   const hoursMap: Record<TimeRange, number> = { '24h': 24, '48h': 48, '72h': 72 }
-  const daysNeeded = Math.ceil(hoursMap[timeRange] / 24) + 1 // +1 for partial days
+  const daysNeeded = Math.ceil(hoursMap[timeRange] / 24) + 1
 
   // Fetch available dates
   const { data: datesData } = useQuery<DateListing>({
@@ -196,7 +191,6 @@ export default function EarthTimelapse({
           )
           if (response.ok) {
             const data: DirectoryListing = await response.json()
-            // Filter by filename pattern if specified
             const filtered = selectedType?.filenameFilter
               ? data.items.filter(item => item.name.includes(selectedType.filenameFilter!))
               : data.items
@@ -236,7 +230,6 @@ export default function EarthTimelapse({
   useEffect(() => {
     if (images.length === 0) return
 
-    // Abort any previous precaching
     if (precacheAbortRef.current) {
       precacheAbortRef.current.abort()
     }
@@ -252,7 +245,6 @@ export default function EarthTimelapse({
       const newCache = new Map<string, string>()
       let loaded = 0
 
-      // Load images in batches for better performance (larger batches since thumbnails are small)
       const batchSize = 10
       for (let i = 0; i < images.length; i += batchSize) {
         if (abortController.signal.aborted) return
@@ -288,7 +280,7 @@ export default function EarthTimelapse({
       if (!abortController.signal.aborted) {
         setPrecachedImages(newCache)
         setIsPrecaching(false)
-        setIsPlaying(true) // Auto-play once precached
+        setIsPlaying(true)
       }
     }
 
@@ -318,17 +310,8 @@ export default function EarthTimelapse({
     setCurrentIndex((prev) => (prev + 1) % images.length)
   }, [images.length])
 
-  const handleTimeRangeChange = (
-    _: React.MouseEvent<HTMLElement>,
-    newValue: TimeRange | null
-  ) => {
-    if (newValue) {
-      setTimeRange(newValue)
-    }
-  }
-
-  const handleSpeedChange = (_: Event, value: number | number[]) => {
-    setSpeed(1100 - (value as number)) // Invert so higher = faster
+  const handleSpeedChange = (value: number[]) => {
+    setSpeed(1100 - value[0]) // Invert so higher = faster
   }
 
   const generateGif = useCallback(async () => {
@@ -339,7 +322,6 @@ export default function EarthTimelapse({
     setIsPlaying(false)
 
     try {
-      // Load first image to get dimensions (use precached if available)
       const firstImg = new Image()
       firstImg.crossOrigin = 'anonymous'
       await new Promise<void>((resolve, reject) => {
@@ -348,7 +330,6 @@ export default function EarthTimelapse({
         firstImg.src = precachedImages.get(images[0].path) || `/api/files/preview/${encodeURIComponent(images[0].path)}`
       })
 
-      // Scale down for reasonable GIF size
       const scale = Math.min(1, 600 / Math.max(firstImg.width, firstImg.height))
       const width = Math.round(firstImg.width * scale)
       const height = Math.round(firstImg.height * scale)
@@ -366,7 +347,6 @@ export default function EarthTimelapse({
       canvas.height = height
       const ctx = canvas.getContext('2d')!
 
-      // Load and add each frame (use precached if available)
       for (let i = 0; i < images.length; i++) {
         const img = new Image()
         img.crossOrigin = 'anonymous'
@@ -376,12 +356,10 @@ export default function EarthTimelapse({
           img.src = precachedImages.get(images[i].path) || `/api/files/preview/${encodeURIComponent(images[i].path)}`
         })
 
-        // Draw image
         ctx.fillStyle = '#000'
         ctx.fillRect(0, 0, width, height)
         ctx.drawImage(img, 0, 0, width, height)
 
-        // Draw timestamp overlay
         const timestamp = images[i].timestamp
         if (timestamp) {
           const text = formatTimestampForGif(timestamp)
@@ -429,7 +407,6 @@ export default function EarthTimelapse({
   const currentImage = images[currentIndex]
   const timestamp = currentImage?.timestamp
 
-  // Get the image source - prefer precached blob URL, fall back to appropriate endpoint
   const getImageSrc = useCallback(
     (path: string) => {
       const fallback = useOriginals
@@ -451,182 +428,162 @@ export default function EarthTimelapse({
 
   return (
     <Card>
-      <CardContent sx={{ p: { xs: 1, sm: 2 } }}>
-        <Box display="flex" alignItems="center" justifyContent="space-between" mb={1} flexWrap="wrap" gap={1}>
-          <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-            {title}
-          </Typography>
-          <Box display="flex" alignItems="center" gap={1} flexWrap="wrap">
+      <CardContent className="p-2 sm:p-4">
+        <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
+          <h3 className="text-base sm:text-lg font-semibold">{title}</h3>
+          <div className="flex items-center gap-2 flex-wrap">
             {imageTypes.length > 1 && (
-              <FormControl size="small" sx={{ minWidth: 120 }}>
-                <Select
-                  value={selectedTypeId}
-                  onChange={(e) => setSelectedTypeId(e.target.value)}
-                  disabled={isGeneratingGif || isPrecaching}
-                  sx={{ fontSize: '0.875rem' }}
-                >
+              <Select
+                value={selectedTypeId}
+                onValueChange={setSelectedTypeId}
+                disabled={isGeneratingGif || isPrecaching}
+              >
+                <SelectTrigger className="w-[140px] h-8 text-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
                   {imageTypes.map((type) => (
-                    <MenuItem key={type.id} value={type.id}>
+                    <SelectItem key={type.id} value={type.id}>
                       {type.label}
-                    </MenuItem>
+                    </SelectItem>
                   ))}
-                </Select>
-              </FormControl>
+                </SelectContent>
+              </Select>
             )}
-            <ToggleButtonGroup
+            <ToggleGroup
+              type="single"
               value={timeRange}
-              exclusive
-              onChange={handleTimeRangeChange}
-              size="small"
+              onValueChange={(value) => { if (value) setTimeRange(value as TimeRange) }}
+              variant="outline"
+              size="sm"
               disabled={isGeneratingGif}
             >
-              <ToggleButton value="24h" sx={{ px: { xs: 1, sm: 2 } }}>
-                24h
-              </ToggleButton>
-              <ToggleButton value="48h" sx={{ px: { xs: 1, sm: 2 } }}>
-                48h
-              </ToggleButton>
-              <ToggleButton value="72h" sx={{ px: { xs: 1, sm: 2 } }}>
-                72h
-              </ToggleButton>
-            </ToggleButtonGroup>
+              <ToggleGroupItem value="24h">24h</ToggleGroupItem>
+              <ToggleGroupItem value="48h">48h</ToggleGroupItem>
+              <ToggleGroupItem value="72h">72h</ToggleGroupItem>
+            </ToggleGroup>
             <Button
-              variant="outlined"
-              size="small"
-              startIcon={<Download />}
+              variant="outline"
+              size="sm"
               onClick={generateGif}
               disabled={isGeneratingGif || images.length === 0}
-              sx={{ minWidth: 'auto', px: { xs: 1, sm: 2 } }}
             >
-              <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
-                GIF
-              </Box>
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">GIF</span>
             </Button>
-          </Box>
-        </Box>
+          </div>
+        </div>
 
         {isGeneratingGif && (
-          <Box mb={2}>
-            <Typography variant="body2" color="text.secondary" mb={0.5}>
+          <div className="mb-4">
+            <p className="text-sm text-text-secondary mb-1">
               Generating GIF... {Math.round(gifProgress)}%
-            </Typography>
-            <LinearProgress variant="determinate" value={gifProgress} />
-          </Box>
+            </p>
+            <Progress value={gifProgress} />
+          </div>
         )}
 
         {isLoading ? (
-          <Box display="flex" justifyContent="center" alignItems="center" height={300}>
-            <CircularProgress />
-          </Box>
+          <div className="flex justify-center items-center h-[300px]">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
         ) : isPrecaching ? (
-          <Box display="flex" flexDirection="column" justifyContent="center" alignItems="center" height={300}>
-            <CircularProgress variant="determinate" value={precacheProgress} size={60} />
-            <Typography variant="body2" color="text.secondary" mt={2}>
+          <div className="flex flex-col justify-center items-center h-[300px]">
+            <div className="relative">
+              <svg className="h-16 w-16" viewBox="0 0 36 36">
+                <path
+                  className="text-surface-alt"
+                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                />
+                <path
+                  className="text-primary"
+                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeDasharray={`${precacheProgress}, 100`}
+                />
+              </svg>
+              <span className="absolute inset-0 flex items-center justify-center text-xs font-mono">
+                {Math.round(precacheProgress)}%
+              </span>
+            </div>
+            <p className="text-sm text-text-secondary mt-3">
               Loading frames... {Math.round(precacheProgress)}%
-            </Typography>
-            <Typography variant="caption" color="text.secondary" mt={0.5}>
+            </p>
+            <p className="text-xs text-text-secondary mt-1">
               {Math.round((precacheProgress / 100) * images.length)} / {images.length}
-            </Typography>
-          </Box>
+            </p>
+          </div>
         ) : images.length > 0 && currentImage ? (
-          <Box position="relative">
+          <div className="relative">
             {/* Image container with timestamp overlay */}
-            <Box
-              position="relative"
-              sx={{
-                backgroundColor: '#000',
-                borderRadius: 1,
-                overflow: 'hidden',
-              }}
-            >
-              <Box
-                component="img"
+            <div className="relative bg-black rounded overflow-hidden">
+              <img
                 src={getImageSrc(currentImage.path)}
                 alt="Earth from GOES-19"
-                sx={{
-                  width: '100%',
-                  height: 'auto',
-                  maxHeight: { xs: 300, sm: 400, md: 500 },
-                  objectFit: 'contain',
-                  display: 'block',
-                }}
+                className="w-full h-auto max-h-[300px] sm:max-h-[400px] md:max-h-[500px] object-contain block"
               />
               {/* Timestamp overlay */}
               {timestamp && (
-                <Box
-                  position="absolute"
-                  bottom={8}
-                  right={8}
-                  sx={{
-                    backgroundColor: 'rgba(0, 0, 0, 0.7)',
-                    color: '#fff',
-                    px: 1.5,
-                    py: 0.5,
-                    borderRadius: 1,
-                    fontFamily: 'monospace',
-                    fontSize: { xs: '0.75rem', sm: '0.875rem' },
-                  }}
-                >
+                <div className="absolute bottom-2 right-2 bg-black/70 text-white px-3 py-1 rounded font-mono text-xs sm:text-sm">
                   {formatLocalTime(timestamp)}
-                </Box>
+                </div>
               )}
               {/* Frame counter */}
-              <Box
-                position="absolute"
-                top={8}
-                left={8}
-                sx={{
-                  backgroundColor: 'rgba(0, 0, 0, 0.7)',
-                  color: '#fff',
-                  px: 1,
-                  py: 0.25,
-                  borderRadius: 1,
-                  fontSize: { xs: '0.65rem', sm: '0.75rem' },
-                }}
-              >
+              <div className="absolute top-2 left-2 bg-black/70 text-white px-2 py-0.5 rounded text-[0.65rem] sm:text-xs">
                 {currentIndex + 1} / {images.length}
-              </Box>
-            </Box>
+              </div>
+            </div>
 
             {/* Controls */}
-            <Box
-              display="flex"
-              alignItems="center"
-              justifyContent="center"
-              gap={1}
-              mt={1}
-            >
-              <IconButton onClick={handlePrevious} size="small" disabled={isGeneratingGif}>
-                <SkipPrevious />
-              </IconButton>
-              <IconButton
-                onClick={() => setIsPlaying(!isPlaying)}
-                color="primary"
+            <div className="flex items-center justify-center gap-2 mt-2">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={handlePrevious}
                 disabled={isGeneratingGif}
               >
-                {isPlaying ? <Pause /> : <PlayArrow />}
-              </IconButton>
-              <IconButton onClick={handleNext} size="small" disabled={isGeneratingGif}>
-                <SkipNext />
-              </IconButton>
-              <Box display="flex" alignItems="center" gap={1} ml={2} sx={{ width: 120 }}>
-                <Speed fontSize="small" color="action" />
+                <SkipBack className="h-5 w-5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setIsPlaying(!isPlaying)}
+                disabled={isGeneratingGif}
+                className="text-primary"
+              >
+                {isPlaying ? <Pause className="h-6 w-6" /> : <Play className="h-6 w-6" />}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={handleNext}
+                disabled={isGeneratingGif}
+              >
+                <SkipForward className="h-5 w-5" />
+              </Button>
+              <div className="flex items-center gap-2 ml-4 w-[120px]">
+                <Gauge className="h-4 w-4 text-text-muted shrink-0" />
                 <Slider
-                  value={1100 - speed}
-                  onChange={handleSpeedChange}
+                  value={[1100 - speed]}
+                  onValueChange={handleSpeedChange}
                   min={100}
                   max={1000}
-                  size="small"
-                  aria-label="Speed"
+                  step={1}
                   disabled={isGeneratingGif}
+                  aria-label="Speed"
                 />
-              </Box>
-            </Box>
-          </Box>
+              </div>
+            </div>
+          </div>
         ) : (
-          <Typography color="text.secondary" textAlign="center" py={4}>
+          <p className="text-text-secondary text-center py-8">
             No images found for the last {timeRange}.
-          </Typography>
+          </p>
         )}
         <canvas ref={canvasRef} style={{ display: 'none' }} />
       </CardContent>

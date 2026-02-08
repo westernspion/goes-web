@@ -1,26 +1,39 @@
 """GOES Web Management Interface - FastAPI Backend."""
 
-import os
+import shutil
+from contextlib import asynccontextmanager
 from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
-from config import HOST, PORT, BASE_DIR
-from routers import files, logs, services
+from config import HOST, PORT, BASE_DIR, DATA_DIRS, FRONTEND_DIST_DIR, STATSD_PORT
+from database import init_db, close_db
+from middleware import AccessLogMiddleware
+from routers import files, logs, services, access_logs
 from goesrecv_stats import start_stats_collector
 
-# Start goesrecv stats collector (listens for statsd UDP on port 8125)
-start_stats_collector()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Startup / shutdown lifecycle."""
+    await init_db()
+    start_stats_collector(port=STATSD_PORT)
+    yield
+    await close_db()
+
 
 app = FastAPI(
     title="GOES Web Management Interface",
     description="Web interface for managing GOES satellite receiver",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
-# CORS middleware for development
+# Middleware (order matters — outermost first)
+app.add_middleware(AccessLogMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -33,13 +46,13 @@ app.add_middleware(
 app.include_router(files.router)
 app.include_router(logs.router)
 app.include_router(services.router)
+app.include_router(access_logs.router)
+
 
 # Storage stats endpoint
 @app.get("/api/storage")
 async def get_storage_stats():
     """Get storage statistics."""
-    import shutil
-
     stats = {}
 
     # Get disk usage for the base directory
@@ -55,8 +68,6 @@ async def get_storage_stats():
         stats["disk"] = {"error": str(e)}
 
     # Get directory sizes
-    from config import DATA_DIRS
-
     def get_dir_size(path: Path) -> int:
         total = 0
         try:
@@ -87,21 +98,19 @@ async def health_check():
 
 
 # Serve static files (frontend build)
-frontend_dist = Path(__file__).parent.parent / "frontend" / "dist"
-if frontend_dist.exists():
-    app.mount("/assets", StaticFiles(directory=frontend_dist / "assets"), name="assets")
+if FRONTEND_DIST_DIR.exists():
+    app.mount("/assets", StaticFiles(directory=FRONTEND_DIST_DIR / "assets"), name="assets")
 
     @app.get("/{full_path:path}")
     async def serve_frontend(full_path: str):
         """Serve frontend for all non-API routes."""
-        # Don't serve frontend for API routes
         if full_path.startswith("api/"):
             return {"error": "Not found"}
 
-        file_path = frontend_dist / full_path
+        file_path = FRONTEND_DIST_DIR / full_path
         if file_path.exists() and file_path.is_file():
             return FileResponse(file_path)
-        return FileResponse(frontend_dist / "index.html")
+        return FileResponse(FRONTEND_DIST_DIR / "index.html")
 
 
 if __name__ == "__main__":

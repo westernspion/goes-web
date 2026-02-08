@@ -1,0 +1,13 @@
+.git
+.claude
+node_modules
+backend/venv
+backend/__pycache__
+frontend/dist
+*.log
+*.db
+*.db-wal
+*.db-shm
+.thumbnail_cache
+.env*
+screenshots

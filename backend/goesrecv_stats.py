@@ -97,8 +97,11 @@ def _statsd_listener(port: int = 8125):
             logger.warning(f"Statsd listener error: {e}")
 
 
-def start_stats_collector(address: str = None, port: int = 8125):
+def start_stats_collector(address: str = None, port: int = None):
     """Start the statsd listener in a background thread."""
+    if port is None:
+        from config import STATSD_PORT
+        port = STATSD_PORT
     thread = Thread(target=_statsd_listener, args=(port,), daemon=True)
     thread.start()
     logger.info(f"Started goesrecv statsd listener on port {port}")

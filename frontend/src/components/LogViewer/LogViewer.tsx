@@ -1,20 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  Box,
-  Card,
-  CircularProgress,
-  FormControlLabel,
-  IconButton,
-  Switch,
-  Typography,
-  Alert,
-  Tooltip,
-} from '@mui/material'
-import {
-  Refresh as RefreshIcon,
-  VerticalAlignBottom as ScrollBottomIcon,
-} from '@mui/icons-material'
+import { RotateCcw, ArrowDownToLine, Loader2 } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Card } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 interface LogContent {
   name: string
@@ -95,124 +87,91 @@ export default function LogViewer({ logName }: LogViewerProps) {
 
   if (!logName) {
     return (
-      <Alert severity="info">Select a log file to view</Alert>
+      <Alert variant="info">
+        <AlertDescription>Select a log file to view</AlertDescription>
+      </Alert>
     )
   }
 
   if (isLoading) {
     return (
-      <Box display="flex" justifyContent="center" p={4}>
-        <CircularProgress />
-      </Box>
+      <div className="flex justify-center p-8">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
     )
   }
 
   if (error) {
     return (
-      <Alert severity="error">
-        Failed to load log: {error instanceof Error ? error.message : 'Unknown error'}
+      <Alert variant="error">
+        <AlertDescription>
+          Failed to load log: {error instanceof Error ? error.message : 'Unknown error'}
+        </AlertDescription>
       </Alert>
     )
   }
 
   return (
-    <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <Box
-        sx={{
-          p: { xs: 1, sm: 2 },
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          borderBottom: 1,
-          borderColor: 'divider',
-          flexWrap: { xs: 'wrap', sm: 'nowrap' },
-          gap: 1,
-        }}
-      >
-        <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-          {logName}.log
-        </Typography>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.5, sm: 1 } }}>
-          <FormControlLabel
-            control={
-              <Switch
-                checked={follow}
-                onChange={(e) => setFollow(e.target.checked)}
-                color="primary"
-                size="small"
-              />
-            }
-            label={
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontSize: { xs: '0.75rem', sm: '0.875rem' } }}>
-                Follow
-                {isStreaming && (
-                  <Box
-                    sx={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      bgcolor: 'success.main',
-                      animation: 'pulse 1s infinite',
-                      '@keyframes pulse': {
-                        '0%, 100%': { opacity: 1 },
-                        '50%': { opacity: 0.5 },
-                      },
-                    }}
-                  />
-                )}
-              </Box>
-            }
-            sx={{ mr: { xs: 0, sm: 1 } }}
-          />
-          <Tooltip title="Scroll to bottom">
-            <IconButton onClick={scrollToBottom} size="small">
-              <ScrollBottomIcon fontSize="small" />
-            </IconButton>
+    <Card className="h-full flex flex-col">
+      <div className="p-2 sm:p-4 flex items-center justify-between border-b border-border flex-wrap sm:flex-nowrap gap-2">
+        <h3 className="text-base sm:text-lg font-semibold">{logName}.log</h3>
+        <div className="flex items-center gap-1 sm:gap-2">
+          <label className="flex items-center gap-2 text-xs sm:text-sm cursor-pointer">
+            <Switch
+              checked={follow}
+              onCheckedChange={setFollow}
+            />
+            <span className="flex items-center gap-1">
+              Follow
+              {isStreaming && (
+                <span className="inline-block w-2 h-2 rounded-full bg-success animate-pulse-dot" />
+              )}
+            </span>
+          </label>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" onClick={scrollToBottom}>
+                <ArrowDownToLine className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Scroll to bottom</TooltipContent>
           </Tooltip>
-          <Tooltip title="Refresh">
-            <IconButton onClick={() => refetch()} size="small">
-              <RefreshIcon fontSize="small" />
-            </IconButton>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" onClick={() => refetch()}>
+                <RotateCcw className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Refresh</TooltipContent>
           </Tooltip>
-        </Box>
-      </Box>
-      <Box
+        </div>
+      </div>
+      <div
         ref={logContainerRef}
-        sx={{
-          flex: 1,
-          overflow: 'auto',
-          bgcolor: '#0d1117',
-          p: { xs: 1, sm: 2 },
-          fontFamily: 'monospace',
-          fontSize: { xs: '0.7rem', sm: '0.85rem' },
-          lineHeight: 1.5,
-          minHeight: { xs: 300, sm: 400 },
-          maxHeight: { xs: 'calc(100vh - 250px)', sm: 'calc(100vh - 300px)' },
-        }}
+        className="flex-1 overflow-auto bg-[#0d1117] p-2 sm:p-4 font-mono text-[0.7rem] sm:text-[0.85rem] leading-relaxed min-h-[300px] sm:min-h-[400px] max-h-[calc(100vh-250px)] sm:max-h-[calc(100vh-300px)]"
       >
         {allLines.map((line, index) => (
-          <Box
+          <div
             key={index}
-            sx={{
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-all',
-              color: line.includes('ERROR') || line.includes('error')
-                ? 'error.main'
-                : line.includes('WARN') || line.includes('warning')
-                ? 'warning.main'
-                : 'text.primary',
-            }}
+            className={cn(
+              'whitespace-pre-wrap break-all',
+              (line.includes('ERROR') || line.includes('error'))
+                ? 'text-error'
+                : (line.includes('WARN') || line.includes('warning'))
+                ? 'text-warning'
+                : 'text-text-primary'
+            )}
           >
             {line}
-          </Box>
+          </div>
         ))}
-      </Box>
-      <Box sx={{ p: { xs: 0.5, sm: 1 }, borderTop: 1, borderColor: 'divider' }}>
-        <Typography variant="caption" color="text.secondary" sx={{ fontSize: { xs: '0.65rem', sm: '0.75rem' } }}>
+      </div>
+      <div className="px-2 py-1 sm:px-4 sm:py-2 border-t border-border">
+        <span className="text-[0.65rem] sm:text-xs text-text-secondary">
           {data?.total_lines || 0} total | {allLines.length} shown
           {follow && ' | Live'}
-        </Typography>
-      </Box>
+        </span>
+      </div>
     </Card>
   )
 }

@@ -1,17 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import {
-  Box,
-  Card,
-  CardContent,
-  Typography,
-  Chip,
-  LinearProgress,
-  Tooltip,
-} from '@mui/material'
-import {
-  SignalCellularAlt,
-  SignalCellularConnectedNoInternet0Bar,
-} from '@mui/icons-material'
+import { Signal, SignalZero } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { Card, CardContent } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Progress } from '@/components/ui/progress'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 interface GoesrecvStatsResponse {
   connected: boolean
@@ -28,11 +21,11 @@ interface GoesrecvStatsResponse {
   }
 }
 
-function getViterbiQuality(viterbi: number): { label: string; color: 'success' | 'warning' | 'error' } {
-  if (viterbi < 50) return { label: 'Excellent', color: 'success' }
-  if (viterbi < 200) return { label: 'Good', color: 'success' }
-  if (viterbi < 400) return { label: 'Fair', color: 'warning' }
-  return { label: 'Poor', color: 'error' }
+function getViterbiQuality(viterbi: number): { label: string; variant: 'success' | 'warning' | 'error' } {
+  if (viterbi < 50) return { label: 'Excellent', variant: 'success' }
+  if (viterbi < 200) return { label: 'Good', variant: 'success' }
+  if (viterbi < 400) return { label: 'Fair', variant: 'warning' }
+  return { label: 'Poor', variant: 'error' }
 }
 
 export default function GoesrecvStats() {
@@ -43,7 +36,7 @@ export default function GoesrecvStats() {
       if (!response.ok) throw new Error('Failed to fetch stats')
       return response.json()
     },
-    refetchInterval: 1000, // Update every second
+    refetchInterval: 1000,
   })
 
   const stats = data?.stats || {}
@@ -53,139 +46,129 @@ export default function GoesrecvStats() {
 
   return (
     <Card>
-      <CardContent sx={{ p: { xs: 1.5, sm: 2 } }}>
-        <Box display="flex" alignItems="center" justifyContent="space-between" mb={1.5}>
-          <Box display="flex" alignItems="center" gap={1}>
+      <CardContent className="p-3 sm:p-4">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
             {connected ? (
-              <SignalCellularAlt color="success" />
+              <Signal className="h-5 w-5 text-success" />
             ) : (
-              <SignalCellularConnectedNoInternet0Bar color="disabled" />
+              <SignalZero className="h-5 w-5 text-text-muted" />
             )}
-            <Typography variant="h6" sx={{ fontSize: { xs: '1rem', sm: '1.25rem' } }}>
-              goesrecv
-            </Typography>
-          </Box>
-          <Chip
-            label={connected ? 'Connected' : 'Disconnected'}
-            color={connected ? 'success' : 'default'}
-            size="small"
-          />
-        </Box>
+            <h3 className="text-base sm:text-lg font-semibold">goesrecv</h3>
+          </div>
+          <Badge variant={connected ? 'success' : 'default'}>
+            {connected ? 'Connected' : 'Disconnected'}
+          </Badge>
+        </div>
 
         {isLoading ? (
-          <LinearProgress />
+          <Progress value={undefined} className="h-1.5" />
         ) : connected && Object.keys(stats).length > 0 ? (
-          <Box>
+          <div>
             {/* Viterbi - main signal quality indicator */}
-            <Box mb={2}>
-              <Box display="flex" justifyContent="space-between" alignItems="center" mb={0.5}>
-                <Typography variant="body2" color="text.secondary">
+            <div className="mb-4">
+              <div className="flex justify-between items-center mb-1">
+                <span className="text-sm text-text-secondary">
                   Viterbi Error Rate
-                </Typography>
-                <Chip label={quality.label} color={quality.color} size="small" />
-              </Box>
-              <Box display="flex" alignItems="baseline" gap={1}>
-                <Typography variant="h4" component="span" fontFamily="monospace">
+                </span>
+                <Badge variant={quality.variant}>{quality.label}</Badge>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className="text-3xl font-mono font-semibold">
                   {viterbi}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  errors/s
-                </Typography>
-              </Box>
-              <Tooltip title="Lower is better. < 50 excellent, < 200 good, < 400 fair">
-                <LinearProgress
-                  variant="determinate"
-                  value={Math.min(100, (viterbi / 500) * 100)}
-                  color={quality.color}
-                  sx={{ height: 6, borderRadius: 1, mt: 0.5 }}
-                />
+                </span>
+                <span className="text-sm text-text-secondary">errors/s</span>
+              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div>
+                    <Progress
+                      value={Math.min(100, (viterbi / 500) * 100)}
+                      className="h-1.5 mt-1"
+                      indicatorClassName={cn(
+                        quality.variant === 'success' && 'bg-success',
+                        quality.variant === 'warning' && 'bg-warning',
+                        quality.variant === 'error' && 'bg-error'
+                      )}
+                    />
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent>
+                  Lower is better. &lt;50 excellent, &lt;200 good, &lt;400 fair
+                </TooltipContent>
               </Tooltip>
-            </Box>
+            </div>
 
             {/* Other stats in a grid */}
-            <Box
-              display="grid"
-              gridTemplateColumns="repeat(2, 1fr)"
-              gap={1.5}
-              sx={{ fontSize: '0.875rem' }}
-            >
+            <div className="grid grid-cols-2 gap-3">
               {stats.frequency !== undefined && (
-                <Box>
-                  <Typography variant="caption" color="text.secondary">
-                    Freq Offset
-                  </Typography>
-                  <Typography variant="body2" fontFamily="monospace">
+                <div>
+                  <span className="text-xs text-text-secondary">Freq Offset</span>
+                  <p className="text-sm font-mono">
                     {(stats.frequency / 1000).toFixed(1)} kHz
-                  </Typography>
-                </Box>
+                  </p>
+                </div>
               )}
 
               {stats.gain !== undefined && (
-                <Box>
-                  <Typography variant="caption" color="text.secondary">
-                    Gain
-                  </Typography>
-                  <Typography variant="body2" fontFamily="monospace">
+                <div>
+                  <span className="text-xs text-text-secondary">Gain</span>
+                  <p className="text-sm font-mono">
                     {stats.gain.toFixed(1)} dB
-                  </Typography>
-                </Box>
+                  </p>
+                </div>
               )}
 
               {stats.omega !== undefined && (
-                <Box>
-                  <Typography variant="caption" color="text.secondary">
-                    Omega
-                  </Typography>
-                  <Typography variant="body2" fontFamily="monospace">
+                <div>
+                  <span className="text-xs text-text-secondary">Omega</span>
+                  <p className="text-sm font-mono">
                     {stats.omega.toFixed(3)}
-                  </Typography>
-                </Box>
+                  </p>
+                </div>
               )}
 
               {stats.reed_solomon_errors !== undefined && (
-                <Box>
-                  <Typography variant="caption" color="text.secondary">
-                    RS Errors
-                  </Typography>
-                  <Typography variant="body2" fontFamily="monospace">
+                <div>
+                  <span className="text-xs text-text-secondary">RS Errors</span>
+                  <p className="text-sm font-mono">
                     {stats.reed_solomon_errors}
-                  </Typography>
-                </Box>
+                  </p>
+                </div>
               )}
 
               {stats.packets_ok !== undefined && (
-                <Box>
-                  <Typography variant="caption" color="text.secondary">
-                    Packets OK
-                  </Typography>
-                  <Typography variant="body2" fontFamily="monospace" color="success.main">
+                <div>
+                  <span className="text-xs text-text-secondary">Packets OK</span>
+                  <p className="text-sm font-mono text-success">
                     {stats.packets_ok}
-                  </Typography>
-                </Box>
+                  </p>
+                </div>
               )}
 
               {stats.packets_dropped !== undefined && (
-                <Box>
-                  <Typography variant="caption" color="text.secondary">
-                    Dropped
-                  </Typography>
-                  <Typography variant="body2" fontFamily="monospace" color={stats.packets_dropped > 0 ? 'warning.main' : 'text.primary'}>
+                <div>
+                  <span className="text-xs text-text-secondary">Dropped</span>
+                  <p className={cn(
+                    'text-sm font-mono',
+                    stats.packets_dropped > 0 ? 'text-warning' : 'text-text-primary'
+                  )}>
                     {stats.packets_dropped}
-                  </Typography>
-                </Box>
+                  </p>
+                </div>
               )}
-            </Box>
+            </div>
 
             {data?.last_update && (
-              <Typography variant="caption" color="text.secondary" display="block" mt={1.5}>
+              <p className="text-xs text-text-secondary mt-3">
                 Updated: {new Date(data.last_update).toLocaleTimeString()}
-              </Typography>
+              </p>
             )}
-          </Box>
+          </div>
         ) : (
-          <Typography color="text.secondary" variant="body2">
+          <p className="text-sm text-text-secondary">
             {connected ? 'Waiting for stats...' : 'goesrecv not available'}
-          </Typography>
+          </p>
         )}
       </CardContent>
     </Card>
