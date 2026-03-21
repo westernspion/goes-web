@@ -62,9 +62,11 @@ export default function Dashboard() {
   const getStatusVariant = (status: string): 'success' | 'error' | 'default' => {
     switch (status) {
       case 'running':
+      case 'connected':
         return 'success'
       case 'stopped':
       case 'inactive':
+      case 'no data':
         return 'default'
       default:
         return 'error'

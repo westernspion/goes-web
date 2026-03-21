@@ -50,8 +50,8 @@ JOURNAL_SERVICES = {
     "goesrecv": "goesrecv.service",
 }
 
-# Services that can be controlled
-ALLOWED_SERVICES = ["goesrecv", "goesproc"]
+# Services that can be controlled via systemctl (local only)
+ALLOWED_SERVICES = ["goesproc"]
 
 # Server configuration
 HOST = "0.0.0.0"

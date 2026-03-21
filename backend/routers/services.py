@@ -12,6 +12,9 @@ from pydantic import BaseModel
 from config import ALLOWED_SERVICES, HOST_AGENT_SOCKET
 from goesrecv_stats import get_stats, get_stats_history
 
+# goesrecv runs remotely — no systemctl, status derived from statsd connection
+REMOTE_SERVICES = ["goesrecv"]
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/services", tags=["services"])
@@ -25,6 +28,7 @@ class ServiceStatus(BaseModel):
     uptime: Optional[str] = None
     memory: Optional[str] = None
     cpu: Optional[str] = None
+    controllable: bool = True  # False for remote services
 
 
 class ServiceAction(BaseModel):
@@ -163,18 +167,39 @@ async def run_systemctl(action: str, name: str) -> ServiceAction:
 # Routes
 # ---------------------------------------------------------------------------
 
+def _get_goesrecv_status() -> ServiceStatus:
+    """Derive goesrecv status from statsd connection (runs remotely)."""
+    stats = get_stats()
+    connected = stats.get("connected", False)
+    return ServiceStatus(
+        name="goesrecv",
+        active=connected,
+        status="connected" if connected else "no data",
+        description="Remote receiver (stats via statsd)",
+        controllable=False,
+    )
+
+
+ALL_SERVICES = REMOTE_SERVICES + ALLOWED_SERVICES
+
+
 @router.get("/status", response_model=list[ServiceStatus])
 async def get_all_statuses():
-    """Get status of all allowed services."""
-    statuses = await asyncio.gather(*[
+    """Get status of all services (local + remote)."""
+    # Remote services — derive status from stats
+    remote_statuses = [_get_goesrecv_status()]
+    # Local services — check systemd
+    local_statuses = await asyncio.gather(*[
         get_service_status(name) for name in ALLOWED_SERVICES
     ])
-    return list(statuses)
+    return remote_statuses + list(local_statuses)
 
 
 @router.get("/{name}/status", response_model=ServiceStatus)
 async def get_single_status(name: str):
     """Get status of a specific service."""
+    if name in REMOTE_SERVICES:
+        return _get_goesrecv_status()
     if name not in ALLOWED_SERVICES:
         raise HTTPException(status_code=404, detail="Service not found")
     return await get_service_status(name)
@@ -184,7 +209,7 @@ async def get_single_status(name: str):
 async def start_service(name: str):
     """Start a service."""
     if name not in ALLOWED_SERVICES:
-        raise HTTPException(status_code=404, detail="Service not found")
+        raise HTTPException(status_code=404, detail="Service not found or not controllable")
     return await run_systemctl("start", name)
 
 
@@ -192,7 +217,7 @@ async def start_service(name: str):
 async def stop_service(name: str):
     """Stop a service."""
     if name not in ALLOWED_SERVICES:
-        raise HTTPException(status_code=404, detail="Service not found")
+        raise HTTPException(status_code=404, detail="Service not found or not controllable")
     return await run_systemctl("stop", name)
 
 
@@ -200,7 +225,7 @@ async def stop_service(name: str):
 async def restart_service(name: str):
     """Restart a service."""
     if name not in ALLOWED_SERVICES:
-        raise HTTPException(status_code=404, detail="Service not found")
+        raise HTTPException(status_code=404, detail="Service not found or not controllable")
     return await run_systemctl("restart", name)
 
 

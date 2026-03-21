@@ -7,6 +7,7 @@ import {
   FileText,
   Settings,
   Satellite,
+  Users,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,7 @@ const menuItems = [
   { text: 'Files', icon: Folder, path: '/files' },
   { text: 'Logs', icon: FileText, path: '/logs' },
   { text: 'Services', icon: Settings, path: '/services' },
+  { text: 'Visitors', icon: Users, path: '/visitors' },
 ]
 
 interface LayoutProps {

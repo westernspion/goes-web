@@ -26,10 +26,10 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="GOES Web Management Interface",
-    description="Web interface for managing GOES satellite receiver",
-    version="1.0.0",
     lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 # Middleware (order matters — outermost first)

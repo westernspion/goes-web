@@ -4,6 +4,7 @@ import Dashboard from '@/pages/Dashboard'
 import FileBrowser from '@/pages/FileBrowser'
 import Logs from '@/pages/Logs'
 import Services from '@/pages/Services'
+import Visitors from '@/pages/Visitors'
 
 function App() {
   return (
@@ -14,6 +15,7 @@ function App() {
         <Route path="/logs" element={<Logs />} />
         <Route path="/logs/:name" element={<Logs />} />
         <Route path="/services" element={<Services />} />
+        <Route path="/visitors" element={<Visitors />} />
       </Routes>
     </Layout>
   )

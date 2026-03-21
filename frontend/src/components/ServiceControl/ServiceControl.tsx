@@ -13,6 +13,7 @@ interface ServiceStatus {
   description: string | null
   uptime: string | null
   memory: string | null
+  controllable: boolean
 }
 
 interface ServiceAction {
@@ -55,9 +56,11 @@ export default function ServiceControl() {
   const getStatusVariant = (status: string): 'success' | 'error' | 'warning' | 'default' => {
     switch (status) {
       case 'running':
+      case 'connected':
         return 'success'
       case 'stopped':
       case 'inactive':
+      case 'no data':
         return 'default'
       case 'failed':
         return 'error'
@@ -121,35 +124,41 @@ export default function ServiceControl() {
               </div>
             )}
 
-            <div className="flex gap-2 mt-4 flex-wrap">
-              <Button
-                variant="success"
-                size="sm"
-                disabled={service.active || actionMutation.isPending}
-                onClick={() => actionMutation.mutate({ name: service.name, action: 'start' })}
-              >
-                <Play className="h-4 w-4" />
-                Start
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                disabled={!service.active || actionMutation.isPending}
-                onClick={() => actionMutation.mutate({ name: service.name, action: 'stop' })}
-              >
-                <Square className="h-4 w-4" />
-                Stop
-              </Button>
-              <Button
-                variant="warning"
-                size="sm"
-                disabled={!service.active || actionMutation.isPending}
-                onClick={() => actionMutation.mutate({ name: service.name, action: 'restart' })}
-              >
-                <RotateCcw className="h-4 w-4" />
-                Restart
-              </Button>
-            </div>
+            {service.controllable ? (
+              <div className="flex gap-2 mt-4 flex-wrap">
+                <Button
+                  variant="success"
+                  size="sm"
+                  disabled={service.active || actionMutation.isPending}
+                  onClick={() => actionMutation.mutate({ name: service.name, action: 'start' })}
+                >
+                  <Play className="h-4 w-4" />
+                  Start
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={!service.active || actionMutation.isPending}
+                  onClick={() => actionMutation.mutate({ name: service.name, action: 'stop' })}
+                >
+                  <Square className="h-4 w-4" />
+                  Stop
+                </Button>
+                <Button
+                  variant="warning"
+                  size="sm"
+                  disabled={!service.active || actionMutation.isPending}
+                  onClick={() => actionMutation.mutate({ name: service.name, action: 'restart' })}
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Restart
+                </Button>
+              </div>
+            ) : (
+              <p className="text-xs text-text-secondary mt-4">
+                Remote service — not controllable from here
+              </p>
+            )}
           </CardContent>
         </Card>
       ))}

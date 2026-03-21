@@ -30,7 +30,9 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
         # Best-effort log — never let logging break a request
         try:
             client_ip = (
-                request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+                request.headers.get("cf-connecting-ip")
+                or request.headers.get("x-real-ip")
+                or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
                 or (request.client.host if request.client else None)
             )
             db = await get_db()
